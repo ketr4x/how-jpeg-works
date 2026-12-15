@@ -1,0 +1,16 @@
+{
+  "name": "how-jpeg-works",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Squishing Light: How JPEG Throws Away 90% of a Photo — an interactive explorable essay",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5"
+  }
+}
