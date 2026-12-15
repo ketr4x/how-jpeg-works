@@ -1,6 +1,6 @@
 /**
- * Deterministic 100% Procedural Canvas 2D Test Scenes (320 x 200 = 192,000 bytes RGB)
- * Zero external or AI-generated assets — every pixel is synthesized via clean Canvas 2D geometry.
+ * Deterministic procedural Canvas 2D test scenes (320 x 200 = 192,000 bytes RGB).
+ * Every pixel is drawn in code using Canvas 2D geometry.
  */
 
 export type SceneId = 'lighthouse' | 'botanical' | 'editorial' | 'portrait';
@@ -33,7 +33,7 @@ export const SCENES: readonly SceneMeta[] = [
     name: 'Botanical Still Life',
     shortName: 'Botanical',
     frameCode: 'SPEC-02',
-    description: 'Vivid vermilion petals and deep foliage on warm studio plaster — rich Cr/Cb color energy.',
+    description: 'Vivid vermilion petals and deep foliage on warm studio plaster, with strong Cr and Cb chroma energy.',
     defaultBlockX: 144,
     defaultBlockY: 56,
   },

@@ -17,6 +17,7 @@ import {
 export interface DctPlaygroundHandle {
   setScene: (id: SceneId) => void;
   getBlock: () => Float32Array;
+  getLabel: () => string;
   setKeepK: (k: number) => void;
 }
 
@@ -38,6 +39,7 @@ export function mountDctPlayground(
   let pixels = extractLumaBlock(srcData, blockX, blockY);
   let activeMask = new Uint8Array(64);
   let keepK = 10;
+  let customMask = false;
   let orderMode: 'zigzag' | 'energy' = 'zigzag';
   let paintShade = SHADES[0];
   let inspectedIdx = 1; // (row 0, col 1) horizontal gradient wave
@@ -125,7 +127,7 @@ export function mountDctPlayground(
           <div class="dct-main">
             <div class="tray">
               <div class="tray-label">
-                <strong>3. The 64 Cosine Basis Waves — Click or Drag to Toggle</strong>
+                <strong>3. All 64 Cosine Patterns (Click or Drag to Toggle)</strong>
                 <span data-role="active-count">10 / 64 active</span>
               </div>
               <div class="dct-basis-grid" data-role="basis-grid" role="grid" aria-label="64 DCT basis patterns"></div>
@@ -174,7 +176,7 @@ export function mountDctPlayground(
       </div>
 
       <div class="bench-footer">
-        <span class="hero-hint">Tip: Paint directly on the 8×8 Input patch, or drag across tiles to sculpt frequencies by hand.</span>
+        <span class="hero-hint">Paint directly on the 8×8 Input patch, or click and drag across tiles to toggle individual frequencies.</span>
         <span class="bench-subtitle">ORTHONORMAL 2D DCT-II · LEVEL SHIFT −128</span>
       </div>
     </div>
@@ -227,7 +229,23 @@ export function mountDctPlayground(
     tile.className = 'basis-tile';
     tile.dataset.idx = String(i);
     tile.setAttribute('role', 'gridcell');
+    tile.setAttribute('tabindex', '0');
+    tile.setAttribute('aria-label', `Basis wave u=${u}, v=${v}`);
     tile.setAttribute('title', `Basis (u=${u}, v=${v})`);
+
+    tile.addEventListener('focus', () => {
+      inspectedIdx = i;
+      updateInspector();
+    });
+    tile.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        activeMask[i] = activeMask[i] === 1 ? 0 : 1;
+        customMask = true;
+        inspectedIdx = i;
+        renderReconstruction();
+      }
+    });
 
     const c = document.createElement('canvas');
     c.width = 32;
@@ -336,7 +354,7 @@ export function mountDctPlayground(
     for (let i = 0; i < 64; i++) shifted[i] = pixels[i] - 128;
     dctCoeffs = forwardDCT8x8(shifted);
 
-    if (resetMask) {
+    if (resetMask || (orderMode === 'energy' && !customMask)) {
       applyKeepKMask();
     }
     renderReconstruction();
@@ -360,6 +378,7 @@ export function mountDctPlayground(
         activeCount++;
       }
       tileEls[i].classList.toggle('is-off', !on);
+      tileEls[i].setAttribute('aria-pressed', String(on));
 
       const c = dctCoeffs[i];
       const mag = i === 0 ? Math.abs(c) * 0.35 : Math.abs(c);
@@ -382,6 +401,11 @@ export function mountDctPlayground(
     drawPatch(inputCtx, pixels, true);
     drawPatch(reconCtx, reconPixels, false);
 
+    if (customMask) {
+      keepK = Math.max(1, activeCount);
+      kSlider.value = String(keepK);
+    }
+
     kVal.textContent = `${activeCount} / 64 waves`;
     kMini.textContent = `${activeCount}/64`;
     activeCountEl.textContent = `${activeCount} / 64 active`;
@@ -390,21 +414,29 @@ export function mountDctPlayground(
     updateInspector();
   }
 
-  // ---- Interactions ----
+  // Interactions
 
   // 1. Block picker click/drag on scene
   let pickingBlock = false;
   function pickAtEvent(e: PointerEvent): void {
     const rect = pickerCanvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
     const nx = Math.max(0, Math.min(0.999, (e.clientX - rect.left) / rect.width));
     const ny = Math.max(0, Math.min(0.999, (e.clientY - rect.top) / rect.height));
-    blockX = Math.floor((nx * SCENE_WIDTH) / 8) * 8;
-    blockY = Math.floor((ny * SCENE_HEIGHT) / 8) * 8;
+    blockX = Math.max(0, Math.min(SCENE_WIDTH - 8, Math.floor((nx * SCENE_WIDTH) / 8) * 8));
+    blockY = Math.max(0, Math.min(SCENE_HEIGHT - 8, Math.floor((ny * SCENE_HEIGHT) / 8) * 8));
     const meta = getSceneMeta(sceneId);
     blockLabel = `${meta.shortName} · Block (${blockX / 8}, ${blockY / 8})`;
     pixels = extractLumaBlock(srcData, blockX, blockY);
     renderPicker();
     recomputeFromPixels(false);
+  }
+
+  function endPickerDrag(e: PointerEvent): void {
+    pickingBlock = false;
+    if (pickerCanvas.hasPointerCapture(e.pointerId)) {
+      pickerCanvas.releasePointerCapture(e.pointerId);
+    }
   }
 
   pickerCanvas.addEventListener('pointerdown', (e) => {
@@ -415,22 +447,26 @@ export function mountDctPlayground(
   pickerCanvas.addEventListener('pointermove', (e) => {
     if (pickingBlock) pickAtEvent(e);
   });
-  pickerCanvas.addEventListener('pointerup', (e) => {
-    pickingBlock = false;
-    if (pickerCanvas.hasPointerCapture(e.pointerId)) {
-      pickerCanvas.releasePointerCapture(e.pointerId);
-    }
-  });
+  pickerCanvas.addEventListener('pointerup', endPickerDrag);
+  pickerCanvas.addEventListener('pointercancel', endPickerDrag);
 
   // 2. Paint directly on 8x8 input patch
   let paintingPatch = false;
   function paintAtEvent(e: PointerEvent): void {
     const rect = inputCanvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
     const px = Math.max(0, Math.min(7, Math.floor(((e.clientX - rect.left) / rect.width) * 8)));
     const py = Math.max(0, Math.min(7, Math.floor(((e.clientY - rect.top) / rect.height) * 8)));
     pixels[py * 8 + px] = paintShade;
     blockLabel = 'Custom Painted 8×8 Patch';
     recomputeFromPixels(false);
+  }
+
+  function endPaintDrag(e: PointerEvent): void {
+    paintingPatch = false;
+    if (inputCanvas.hasPointerCapture(e.pointerId)) {
+      inputCanvas.releasePointerCapture(e.pointerId);
+    }
   }
 
   inputCanvas.addEventListener('pointerdown', (e) => {
@@ -441,12 +477,8 @@ export function mountDctPlayground(
   inputCanvas.addEventListener('pointermove', (e) => {
     if (paintingPatch) paintAtEvent(e);
   });
-  inputCanvas.addEventListener('pointerup', (e) => {
-    paintingPatch = false;
-    if (inputCanvas.hasPointerCapture(e.pointerId)) {
-      inputCanvas.releasePointerCapture(e.pointerId);
-    }
-  });
+  inputCanvas.addEventListener('pointerup', endPaintDrag);
+  inputCanvas.addEventListener('pointercancel', endPaintDrag);
 
   shadeBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -487,12 +519,20 @@ export function mountDctPlayground(
     return Number(el.dataset.idx);
   }
 
+  function endBasisDrag(e: PointerEvent): void {
+    dragToggleTarget = null;
+    if (basisGrid.hasPointerCapture(e.pointerId)) {
+      basisGrid.releasePointerCapture(e.pointerId);
+    }
+  }
+
   basisGrid.addEventListener('pointerdown', (e) => {
     const idx = tileIdxFromPoint(e.clientX, e.clientY);
     if (idx === null) return;
     basisGrid.setPointerCapture(e.pointerId);
     dragToggleTarget = activeMask[idx] === 1 ? 0 : 1;
     activeMask[idx] = dragToggleTarget;
+    customMask = true;
     inspectedIdx = idx;
     renderReconstruction();
   });
@@ -503,6 +543,7 @@ export function mountDctPlayground(
     if (dragToggleTarget !== null) {
       if (activeMask[idx] !== dragToggleTarget) {
         activeMask[idx] = dragToggleTarget;
+        customMask = true;
         inspectedIdx = idx;
         renderReconstruction();
       }
@@ -512,16 +553,13 @@ export function mountDctPlayground(
     }
   });
 
-  basisGrid.addEventListener('pointerup', (e) => {
-    dragToggleTarget = null;
-    if (basisGrid.hasPointerCapture(e.pointerId)) {
-      basisGrid.releasePointerCapture(e.pointerId);
-    }
-  });
+  basisGrid.addEventListener('pointerup', endBasisDrag);
+  basisGrid.addEventListener('pointercancel', endBasisDrag);
 
   // 5. Keep Top K slider & buttons
   function setKeepK(k: number): void {
     keepK = Math.max(1, Math.min(64, Math.round(k)));
+    customMask = false;
     kSlider.value = String(keepK);
     applyKeepKMask();
     renderReconstruction();
@@ -534,6 +572,7 @@ export function mountDctPlayground(
   orderBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
       orderMode = btn.dataset.order as 'zigzag' | 'energy';
+      customMask = false;
       orderBtns.forEach((b) => b.classList.toggle('is-active', b === btn));
       applyKeepKMask();
       renderReconstruction();
@@ -553,6 +592,7 @@ export function mountDctPlayground(
     blockY = meta.defaultBlockY;
     blockLabel = `${meta.shortName} · Block (${blockX / 8}, ${blockY / 8})`;
     pixels = extractLumaBlock(srcData, blockX, blockY);
+    customMask = false;
     renderPicker();
     recomputeFromPixels(true);
   }
@@ -563,6 +603,7 @@ export function mountDctPlayground(
   return {
     setScene,
     getBlock: () => new Float32Array(pixels),
+    getLabel: () => blockLabel,
     setKeepK,
   };
 }

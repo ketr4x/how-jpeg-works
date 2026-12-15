@@ -2,7 +2,7 @@
   "name": "how-jpeg-works",
   "private": true,
   "version": "1.0.0",
-  "description": "Squishing Light: How JPEG Throws Away 90% of a Photo — an interactive explorable essay",
+  "description": "Interactive visual essay explaining how JPEG compresses photos with real-time YCbCr, 8x8 DCT, quantization, and run-length encoding.",
   "type": "module",
   "scripts": {
     "dev": "vite",

@@ -1,8 +1,6 @@
-/* ==========================================================================
-   Chapter-Specific Specimen Bench Layouts
-   ========================================================================== */
+/* Chapter-Specific Specimen Bench Layouts */
 
-/* ---- HERO: Split Compressor + 8x8 Optical Loupe ---- */
+/* Hero: Split Compressor + 8x8 Optical Loupe */
 
 .hero-stage {
   position: relative;
@@ -57,6 +55,14 @@
   font-weight: 700;
   user-select: none;
   touch-action: none;
+  transition: transform 120ms var(--ease-out), box-shadow 120ms var(--ease-out);
+}
+
+.split-handle:hover,
+.split-handle:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(224, 70, 43, 0.32), 0 6px 16px rgba(0, 0, 0, 0.48);
+  transform: translate(-50%, -50%) scale(1.06);
 }
 
 .stage-badge {
@@ -135,7 +141,7 @@
   color: var(--ink-muted);
 }
 
-/* ---- CHAPTER 1: Chroma Subsampling Lab ---- */
+/* Chapter 1: Chroma Subsampling Lab */
 
 .chroma-top-grid {
   display: grid;
@@ -240,7 +246,7 @@
   transition: width 220ms var(--ease-out);
 }
 
-/* ---- CHAPTER 2: 64-Tile DCT Playground ---- */
+/* Chapter 2: 64-Tile DCT Playground */
 
 .dct-layout {
   display: grid;
@@ -385,8 +391,10 @@
   transition: border-color 110ms ease, opacity 120ms ease, transform 110ms ease;
 }
 
-.basis-tile:hover {
+.basis-tile:hover,
+.basis-tile:focus-visible {
   border-color: var(--accent-amber);
+  outline: none;
   z-index: 2;
 }
 
@@ -462,7 +470,7 @@
   border-radius: 2px;
 }
 
-/* ---- CHAPTER 3: Quantization Matrix Inspector ---- */
+/* Chapter 3: Quantization Matrix Inspector */
 
 .quant-grids {
   display: grid;
@@ -494,6 +502,11 @@
   transition: background 110ms ease, color 110ms ease, border-color 110ms ease;
   user-select: none;
   line-height: 1;
+  overflow: hidden;
+}
+
+.m-cell:focus-visible {
+  outline: none;
 }
 
 .m-cell.is-zero {
@@ -571,7 +584,7 @@
   color: var(--ink-muted);
 }
 
-/* ---- CHAPTER 4: Animated Zig-Zag & RLE Token Stream ---- */
+/* Chapter 4: Animated Zig-Zag & RLE Token Stream */
 
 .zigzag-layout {
   display: grid;
@@ -702,7 +715,7 @@
   background: var(--accent-vermilion);
 }
 
-/* ---- CHAPTER 5: Break-JPEG Artifact Sandbox ---- */
+/* Chapter 5: Break-JPEG Artifact Sandbox */
 
 .break-toolbar {
   display: flex;
@@ -797,9 +810,7 @@
   color: var(--ink-muted);
 }
 
-/* ==========================================================================
-   Responsive Breakpoints
-   ========================================================================== */
+/* Responsive Breakpoints */
 
 @media (max-width: 900px) {
   .dct-layout {
@@ -866,6 +877,17 @@
 
   .m-cell {
     font-size: 9.5px;
+  }
+
+  .seg-group {
+    width: 100%;
+  }
+
+  .seg-btn {
+    padding: 5px 5px;
+    font-size: 10px;
+    flex: 1 1 auto;
+    text-align: center;
   }
 
   .cmp-row {

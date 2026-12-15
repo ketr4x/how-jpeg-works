@@ -40,14 +40,14 @@ const SUBSAMPLING_STATS: Record<
     yShare: 33.3,
     cbShare: 8.35,
     crShare: 8.35,
-    label: 'Quarter color resolution · 50% data dropped!',
+    label: 'Quarter color resolution · 50% data dropped',
   },
   '4:1:1': {
     totalPct: 50.0,
     yShare: 33.3,
     cbShare: 8.35,
     crShare: 8.35,
-    label: 'Quarter horizontal color · 50% data dropped!',
+    label: 'Quarter horizontal color · 50% data dropped',
   },
 };
 
@@ -137,7 +137,7 @@ export function mountChromaLab(
                 value="0"
                 data-role="blur-y"
               />
-              <div class="slider-card-note">Your retina packs ~120M rods sensitive to brightness. Blur Y even slightly and the photo falls apart.</div>
+              <div class="slider-card-note">Human vision gets almost all its edge sharpness from brightness. Even a small blur on Y makes the image look out of focus.</div>
             </div>
 
             <div class="slider-card">
@@ -155,7 +155,7 @@ export function mountChromaLab(
                 value="0"
                 data-role="blur-c"
               />
-              <div class="slider-card-note">Color cones are far sparser. Crank color blur to 4–6 px and watch how intact the image stays!</div>
+              <div class="slider-card-note">Color detail is perceived much more coarsely. Push color blur to 4–6 px and the photo still reads cleanly.</div>
             </div>
           </div>
 
@@ -171,8 +171,8 @@ export function mountChromaLab(
             </div>
 
             <div class="control-row" style="gap:6px;">
-              <button type="button" class="lab-btn" data-action="shock-color">Try: Blur Color 4×</button>
-              <button type="button" class="lab-btn" data-action="shock-luma">Try: Blur Luma 4×</button>
+              <button type="button" class="lab-btn" data-action="shock-color">Try: Blur Color (5 px)</button>
+              <button type="button" class="lab-btn" data-action="shock-luma">Try: Blur Luma (5 px)</button>
               <button type="button" class="lab-btn" data-action="reset">Reset</button>
             </div>
           </div>
@@ -180,7 +180,7 @@ export function mountChromaLab(
       </div>
 
       <div class="bench-footer">
-        <span class="hero-hint" data-role="mode-note">Quarter color resolution · 50% data dropped!</span>
+        <span class="hero-hint" data-role="mode-note">Quarter color resolution · 50% data dropped</span>
         <span class="bench-subtitle">BT.601 FULL-RANGE MATRIX</span>
       </div>
     </div>
@@ -245,7 +245,9 @@ export function mountChromaLab(
     modeNote.textContent = stats.label;
 
     modeBtns.forEach((btn) => {
-      btn.classList.toggle('is-active', btn.dataset.mode === subsampling);
+      const active = btn.dataset.mode === subsampling;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
     });
   }
 

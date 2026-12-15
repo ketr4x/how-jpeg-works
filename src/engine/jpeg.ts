@@ -207,7 +207,7 @@ export function applySubsampling(
 }
 
 /**
- * Fast separable 2-pass box blur (approximates Gaussian) for a single channel plane
+ * Fast separable 2-pass box blur (approximates Gaussian) in O(W*H) time
  */
 export function blurPlane(
   plane: Float32Array,
@@ -219,37 +219,57 @@ export function blurPlane(
   if (r <= 0) return new Float32Array(plane);
 
   let src: Float32Array = new Float32Array(plane);
-  let tmp = new Float32Array(width * height);
+  const tmp = new Float32Array(width * height);
 
-  // Two passes for smooth visual Gaussian-like falloff
+  // Two passes for smooth Gaussian-like falloff
   for (let pass = 0; pass < 2; pass++) {
-    // Horizontal pass
+    // Horizontal sliding-window pass
     for (let y = 0; y < height; y++) {
       const row = y * width;
-      for (let x = 0; x < width; x++) {
-        let sum = 0;
-        let cnt = 0;
-        const x0 = Math.max(0, x - r);
-        const x1 = Math.min(width - 1, x + r);
-        for (let k = x0; k <= x1; k++) {
-          sum += src[row + k];
+      let sum = 0;
+      let cnt = 0;
+      const initEnd = Math.min(width - 1, r);
+      for (let k = 0; k <= initEnd; k++) {
+        sum += src[row + k];
+        cnt++;
+      }
+      tmp[row] = sum / cnt;
+      for (let x = 1; x < width; x++) {
+        const addIdx = x + r;
+        if (addIdx < width) {
+          sum += src[row + addIdx];
           cnt++;
+        }
+        const remIdx = x - r - 1;
+        if (remIdx >= 0) {
+          sum -= src[row + remIdx];
+          cnt--;
         }
         tmp[row + x] = sum / cnt;
       }
     }
 
-    // Vertical pass
+    // Vertical sliding-window pass
     const dst = new Float32Array(width * height);
     for (let x = 0; x < width; x++) {
-      for (let y = 0; y < height; y++) {
-        let sum = 0;
-        let cnt = 0;
-        const y0 = Math.max(0, y - r);
-        const y1 = Math.min(height - 1, y + r);
-        for (let k = y0; k <= y1; k++) {
-          sum += tmp[k * width + x];
+      let sum = 0;
+      let cnt = 0;
+      const initEnd = Math.min(height - 1, r);
+      for (let k = 0; k <= initEnd; k++) {
+        sum += tmp[k * width + x];
+        cnt++;
+      }
+      dst[x] = sum / cnt;
+      for (let y = 1; y < height; y++) {
+        const addIdx = y + r;
+        if (addIdx < height) {
+          sum += tmp[addIdx * width + x];
           cnt++;
+        }
+        const remIdx = y - r - 1;
+        if (remIdx >= 0) {
+          sum -= tmp[remIdx * width + x];
+          cnt--;
         }
         dst[y * width + x] = sum / cnt;
       }
@@ -291,7 +311,7 @@ export function scaleQuantMatrix(
     return scaled;
   }
 
-  // 'highpass' — intentionally inverted priority (ruins low frequencies, spares noise)
+  // 'highpass': intentionally inverted priority (ruins low frequencies, spares noise)
   for (let r = 0; r < 8; r++) {
     for (let c = 0; c < 8; c++) {
       const mirrorIdx = (7 - r) * 8 + (7 - c);
@@ -379,7 +399,7 @@ export function getBasisPattern(v: number, u: number): Float32Array {
 }
 
 export interface RleToken {
-  kind: 'dc' | 'ac' | 'eob';
+  kind: 'dc' | 'ac' | 'zrl' | 'eob';
   zeroRun: number;
   value: number;
   zigIndex: number;
@@ -430,8 +450,8 @@ export function encodeBlockRLE(quantized: Int16Array): RleResult {
     if (val === 0) {
       zeroRun++;
       if (zeroRun === 16) {
-        // ZRL (16 zeros) marker
-        tokens.push({ kind: 'ac', zeroRun: 15, value: 0, zigIndex: z });
+        // ZRL (Zero Run Length: 16 consecutive zeros) marker
+        tokens.push({ kind: 'zrl', zeroRun: 16, value: 0, zigIndex: z });
         bits += 11;
         zeroRun = 0;
       }
@@ -506,12 +526,79 @@ export interface CompressResult {
   blockingScore: number;
 }
 
+function downsamplePlane(
+  plane: Float32Array,
+  width: number,
+  height: number,
+  stepX: number,
+  stepY: number
+): { data: Float32Array; width: number; height: number } {
+  if (stepX === 1 && stepY === 1) {
+    return { data: plane, width, height };
+  }
+  const dw = Math.ceil(width / stepX);
+  const dh = Math.ceil(height / stepY);
+  const out = new Float32Array(dw * dh);
+  for (let dy = 0; dy < dh; dy++) {
+    const y0 = dy * stepY;
+    const y1 = Math.min(y0 + stepY, height);
+    for (let dx = 0; dx < dw; dx++) {
+      const x0 = dx * stepX;
+      const x1 = Math.min(x0 + stepX, width);
+      let sum = 0;
+      let cnt = 0;
+      for (let y = y0; y < y1; y++) {
+        const row = y * width;
+        for (let x = x0; x < x1; x++) {
+          sum += plane[row + x];
+          cnt++;
+        }
+      }
+      out[dy * dw + dx] = sum / cnt;
+    }
+  }
+  return { data: out, width: dw, height: dh };
+}
+
+function upsamplePlane(
+  small: Float32Array,
+  sw: number,
+  sh: number,
+  dstW: number,
+  dstH: number,
+  stepX: number,
+  stepY: number
+): Float32Array {
+  if (stepX === 1 && stepY === 1) {
+    return small;
+  }
+  const out = new Float32Array(dstW * dstH);
+  for (let y = 0; y < dstH; y++) {
+    const fy = (y + 0.5) / stepY - 0.5;
+    const y0 = Math.max(0, Math.min(sh - 1, Math.floor(fy)));
+    const y1 = Math.min(sh - 1, y0 + 1);
+    const ty = Math.max(0, Math.min(1, fy - y0));
+    const row0 = y0 * sw;
+    const row1 = y1 * sw;
+    const dstRow = y * dstW;
+    for (let x = 0; x < dstW; x++) {
+      const fx = (x + 0.5) / stepX - 0.5;
+      const x0 = Math.max(0, Math.min(sw - 1, Math.floor(fx)));
+      const x1 = Math.min(sw - 1, x0 + 1);
+      const tx = Math.max(0, Math.min(1, fx - x0));
+      const top = small[row0 + x0] * (1 - tx) + small[row0 + x1] * tx;
+      const bot = small[row1 + x0] * (1 - tx) + small[row1 + x1] * tx;
+      out[dstRow + x] = top * (1 - ty) + bot * ty;
+    }
+  }
+  return out;
+}
+
 function processPlaneBlocks(
   plane: Float32Array,
   width: number,
   height: number,
-  qMat: Uint8Array,
-  subSampleFactor: number
+  qMat: Uint8Array
 ): {
   out: Float32Array;
   totalCoeffs: number;
@@ -596,9 +683,9 @@ function processPlaneBlocks(
 
   return {
     out,
-    totalCoeffs: Math.round(totalCoeffs / subSampleFactor),
-    zeroCoeffs: Math.round(zeroCoeffs / subSampleFactor),
-    totalBits: totalBits / subSampleFactor,
+    totalCoeffs,
+    zeroCoeffs,
+    totalBits,
   };
 }
 
@@ -616,22 +703,25 @@ export function compressImageData(
   const qChroma = scaleQuantMatrix(STD_CHROMA_Q, opts.quality, preset);
 
   const planes = rgbToYCbCrPlanes(src);
-  const cbSub = applySubsampling(planes.cb, width, height, subsampling);
-  const crSub = applySubsampling(planes.cr, width, height, subsampling);
+  const stepX = subsampling === '4:4:4' ? 1 : subsampling === '4:1:1' ? 4 : 2;
+  const stepY = subsampling === '4:2:0' ? 2 : 1;
 
-  const subFactor =
-    subsampling === '4:4:4' ? 1 : subsampling === '4:2:2' ? 2 : 4;
+  const cbSmall = downsamplePlane(planes.cb, width, height, stepX, stepY);
+  const crSmall = downsamplePlane(planes.cr, width, height, stepX, stepY);
 
-  const yRes = processPlaneBlocks(planes.y, width, height, qLuma, 1);
-  const cbRes = processPlaneBlocks(cbSub, width, height, qChroma, subFactor);
-  const crRes = processPlaneBlocks(crSub, width, height, qChroma, subFactor);
+  const yRes = processPlaneBlocks(planes.y, width, height, qLuma);
+  const cbRes = processPlaneBlocks(cbSmall.data, cbSmall.width, cbSmall.height, qChroma);
+  const crRes = processPlaneBlocks(crSmall.data, crSmall.width, crSmall.height, qChroma);
+
+  const cbOut = upsamplePlane(cbRes.out, cbSmall.width, cbSmall.height, width, height, stepX, stepY);
+  const crOut = upsamplePlane(crRes.out, crSmall.width, crSmall.height, width, height, stepX, stepY);
 
   const reconstructed = yCbCrPlanesToImageData(
     width,
     height,
     yRes.out,
-    cbRes.out,
-    crRes.out
+    cbOut,
+    crOut
   );
 
   // Metrics & optional amplified error heatmap
@@ -656,8 +746,8 @@ export function compressImageData(
     sumAbs += meanE;
 
     // Chroma error specifically
-    const dCb = Math.abs(planes.cb[i] - cbRes.out[i]);
-    const dCr = Math.abs(planes.cr[i] - crRes.out[i]);
+    const dCb = Math.abs(planes.cb[i] - cbOut[i]);
+    const dCr = Math.abs(planes.cr[i] - crOut[i]);
     const cErr = dCb + dCr;
     if (cErr > 14) chromaErrSum += cErr;
 
@@ -666,23 +756,28 @@ export function compressImageData(
     if (dY > 14) ringingPixels++;
 
     if (diffD) {
-      // Heat ramp: deep obsidian -> teal -> amber -> vermilion -> hot white
+      // 4-segment heat ramp: deep obsidian -> teal -> amber -> vermilion -> hot white
       const amp = Math.min(255, meanE * diffGain);
-      if (amp < 64) {
-        const t = amp / 64;
-        diffD[p] = Math.round(18 + t * 25);
-        diffD[p + 1] = Math.round(20 + t * 90);
-        diffD[p + 2] = Math.round(24 + t * 130);
-      } else if (amp < 160) {
-        const t = (amp - 64) / 96;
-        diffD[p] = Math.round(43 + t * 189);
-        diffD[p + 1] = Math.round(110 + t * 66);
-        diffD[p + 2] = Math.round(154 - t * 106);
+      if (amp < 55) {
+        const t = amp / 55;
+        diffD[p] = Math.round(18 + t * 20);
+        diffD[p + 1] = Math.round(20 + t * 106);
+        diffD[p + 2] = Math.round(24 + t * 128);
+      } else if (amp < 130) {
+        const t = (amp - 55) / 75;
+        diffD[p] = Math.round(38 + t * 194);
+        diffD[p + 1] = Math.round(126 + t * 50);
+        diffD[p + 2] = Math.round(152 - t * 104);
+      } else if (amp < 195) {
+        const t = (amp - 130) / 65;
+        diffD[p] = Math.round(232 - t * 8);
+        diffD[p + 1] = Math.round(176 - t * 114);
+        diffD[p + 2] = Math.round(48 - t * 10);
       } else {
-        const t = (amp - 160) / 95;
-        diffD[p] = Math.round(232 + t * 23);
-        diffD[p + 1] = Math.round(176 - t * 106 + t * 155);
-        diffD[p + 2] = Math.round(48 + t * 180);
+        const t = (amp - 195) / 60;
+        diffD[p] = Math.round(224 + t * 31);
+        diffD[p + 1] = Math.round(62 + t * 183);
+        diffD[p + 2] = Math.round(38 + t * 186);
       }
       diffD[p + 3] = 255;
     }

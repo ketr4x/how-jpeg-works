@@ -67,7 +67,7 @@ export function mountHeroCompressor(
           <span class="stage-badge is-left">RAW · 192 KB</span>
           <span class="stage-badge is-right" data-role="right-badge">JPEG Q=20 · 6.2 KB</span>
           <div class="split-line" data-role="split-line"></div>
-          <div class="split-handle" data-role="split-handle" title="Drag to compare Original vs JPEG" aria-label="Before and after split divider">⇄</div>
+          <div class="split-handle" data-role="split-handle" role="slider" tabindex="0" aria-label="Before and after split divider" aria-valuemin="6" aria-valuemax="94" aria-valuenow="44" title="Drag or use arrow keys to compare Original vs JPEG">⇄</div>
           <div class="hero-loupe" data-role="loupe">
             <canvas width="144" height="144" data-role="loupe-canvas"></canvas>
             <span class="loupe-caption" data-role="loupe-cap">6× LOUPE · 8×8</span>
@@ -113,25 +113,25 @@ export function mountHeroCompressor(
             </div>
             <div class="metric-cell">
               <span class="metric-label">JPEG Estimate</span>
-              <span class="metric-val is-accent" data-role="m-jpeg">—</span>
-              <span class="metric-sub" data-role="m-ratio">—</span>
+              <span class="metric-val is-accent" data-role="m-jpeg">...</span>
+              <span class="metric-sub" data-role="m-ratio">...</span>
             </div>
             <div class="metric-cell">
               <span class="metric-label">Data Thrown Away</span>
-              <span class="metric-val" data-role="m-saved">—</span>
+              <span class="metric-val" data-role="m-saved">...</span>
               <span class="metric-sub">of original bytes</span>
             </div>
             <div class="metric-cell">
               <span class="metric-label">Zeroed DCT Coeffs</span>
-              <span class="metric-val" data-role="m-zeros">—</span>
-              <span class="metric-sub" data-role="m-psnr">—</span>
+              <span class="metric-val" data-role="m-zeros">...</span>
+              <span class="metric-sub" data-role="m-psnr">...</span>
             </div>
           </div>
         </div>
       </div>
 
       <div class="bench-footer">
-        <span class="hero-hint">Move pointer over the frame to inspect 8×8 blocks through the 6× darkroom loupe · Drag ⇄ to slide the split.</span>
+        <span class="hero-hint">Move pointer over the frame to inspect 8×8 blocks through the 6× loupe. Drag ⇄ to slide the split.</span>
         <span class="bench-subtitle" data-role="scene-code">SPEC-01 · 4:2:0 CHROMA</span>
       </div>
     </div>
@@ -188,10 +188,16 @@ export function mountHeroCompressor(
     const pct = `${(splitRatio * 100).toFixed(2)}%`;
     splitLine.style.left = pct;
     splitHandle.style.left = pct;
+    splitHandle.setAttribute('aria-valuenow', String(Math.round(splitRatio * 100)));
 
-    // Position loupe inside stage bounds (keep clear of extreme edges)
-    const lxPct = Math.max(12, Math.min(88, (loupeX / SCENE_WIDTH) * 100));
-    const lyPct = Math.max(18, Math.min(82, (loupeY / SCENE_HEIGHT) * 100));
+    // Position loupe inside stage bounds dynamically so it never clips on desktop or mobile
+    const stageW = stage.clientWidth;
+    const stageH = stage.clientHeight;
+    const loupeR = (loupeEl.offsetWidth || 138) / 2 + 4;
+    const minXPct = stageW > 0 ? Math.min(45, (loupeR / stageW) * 100) : 12;
+    const minYPct = stageH > 0 ? Math.min(45, (loupeR / stageH) * 100) : 18;
+    const lxPct = Math.max(minXPct, Math.min(100 - minXPct, (loupeX / SCENE_WIDTH) * 100));
+    const lyPct = Math.max(minYPct, Math.min(100 - minYPct, (loupeY / SCENE_HEIGHT) * 100));
     loupeEl.style.left = `${lxPct}%`;
     loupeEl.style.top = `${lyPct}%`;
 
@@ -264,8 +270,8 @@ export function mountHeroCompressor(
       loupeCtx.stroke();
     }
 
-    const bx = Math.floor(loupeX / 8);
-    const by = Math.floor(loupeY / 8);
+    const bx = Math.max(0, Math.min(SCENE_WIDTH / 8 - 1, Math.floor(loupeX / 8)));
+    const by = Math.max(0, Math.min(SCENE_HEIGHT / 8 - 1, Math.floor(loupeY / 8)));
     loupeCap.textContent = `6× · BLK (${bx},${by})`;
   }
 
@@ -348,6 +354,7 @@ export function mountHeroCompressor(
 
   function updateFromPointer(e: PointerEvent): void {
     const rect = stage.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
     const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
     const ny = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
     if (draggingSplit) {
@@ -357,6 +364,20 @@ export function mountHeroCompressor(
       loupeY = ny * SCENE_HEIGHT;
     }
     renderMainAndLoupe();
+  }
+
+  function endSplitDrag(e: PointerEvent): void {
+    draggingSplit = false;
+    if (splitHandle.hasPointerCapture(e.pointerId)) {
+      splitHandle.releasePointerCapture(e.pointerId);
+    }
+  }
+
+  function endLoupeDrag(e: PointerEvent): void {
+    draggingLoupe = false;
+    if (stage.hasPointerCapture(e.pointerId)) {
+      stage.releasePointerCapture(e.pointerId);
+    }
   }
 
   splitHandle.addEventListener('pointerdown', (e) => {
@@ -370,10 +391,19 @@ export function mountHeroCompressor(
     updateFromPointer(e);
   });
 
-  splitHandle.addEventListener('pointerup', (e) => {
-    draggingSplit = false;
-    if (splitHandle.hasPointerCapture(e.pointerId)) {
-      splitHandle.releasePointerCapture(e.pointerId);
+  splitHandle.addEventListener('pointerup', endSplitDrag);
+  splitHandle.addEventListener('pointercancel', endSplitDrag);
+
+  splitHandle.addEventListener('keydown', (e) => {
+    const step = e.shiftKey ? 0.1 : 0.03;
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      splitRatio = Math.max(0.06, splitRatio - step);
+      renderMainAndLoupe();
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      splitRatio = Math.min(0.94, splitRatio + step);
+      renderMainAndLoupe();
     }
   });
 
@@ -391,12 +421,13 @@ export function mountHeroCompressor(
     }
   });
 
-  stage.addEventListener('pointerup', (e) => {
-    draggingLoupe = false;
-    if (stage.hasPointerCapture(e.pointerId)) {
-      stage.releasePointerCapture(e.pointerId);
-    }
-  });
+  stage.addEventListener('pointerup', endLoupeDrag);
+  stage.addEventListener('pointercancel', endLoupeDrag);
+
+  if (typeof ResizeObserver !== 'undefined') {
+    const ro = new ResizeObserver(() => renderMainAndLoupe());
+    ro.observe(stage);
+  }
 
   recompute();
 

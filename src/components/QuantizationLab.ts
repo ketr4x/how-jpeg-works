@@ -15,11 +15,11 @@ export interface QuantizationLabHandle {
 
 const PRESET_NOTES: Record<QuantPreset, string> = {
   standard:
-    'Annex K Luminance Q: small steps top-left preserve smooth shading; huge steps bottom-right sweep fine noise to zero.',
+    'Annex K Luminance Q: small divisors top-left preserve smooth shading, while large divisors bottom-right push fine noise to zero.',
   uniform:
-    'Uniform Q uses the same average step everywhere — wasting bits on invisible high-frequency jitter while hurting smooth slopes.',
+    'Uniform Q uses the same average divisor everywhere, spending bits on subtle high-frequency jitter while coarsening smooth slopes.',
   highpass:
-    'Inverted Q crushes DC & low frequencies while keeping high-frequency noise — immediately destroying brightness & contrast!',
+    'Inverted Q crushes DC and low frequencies while sparing high-frequency jitter, wrecking brightness and tone right away.',
 };
 
 export function mountQuantizationLab(
@@ -32,7 +32,7 @@ export function mountQuantizationLab(
   let blockLabel = initialLabel;
   let quality = 28;
   let preset: QuantPreset = 'standard';
-  let selectedIdx = 1; // (u=1, v=0) — usually nonzero and instructive
+  let selectedIdx = 1; // (u=1, v=0) is typically nonzero and instructive
 
   const dctCoeffs = new Float32Array(64);
   const quantized = new Int16Array(64);
@@ -75,11 +75,11 @@ export function mountQuantizationLab(
           <div class="metric-strip" style="flex:0 1 310px;">
             <div class="metric-cell">
               <span class="metric-label">Zeroed Out</span>
-              <span class="metric-val is-accent" data-role="zeros-stat">—</span>
+              <span class="metric-val is-accent" data-role="zeros-stat">...</span>
             </div>
             <div class="metric-cell">
               <span class="metric-label">Surviving</span>
-              <span class="metric-val" data-role="kept-stat">—</span>
+              <span class="metric-val" data-role="kept-stat">...</span>
             </div>
           </div>
         </div>
@@ -161,8 +161,10 @@ export function mountQuantizationLab(
       const cell = document.createElement('div');
       cell.className = 'm-cell';
       cell.dataset.idx = String(i);
+      cell.tabIndex = 0;
       cell.addEventListener('pointerenter', () => selectCell(i));
       cell.addEventListener('click', () => selectCell(i));
+      cell.addEventListener('focus', () => selectCell(i));
       parent.appendChild(cell);
       store.push(cell);
     }
@@ -194,11 +196,12 @@ export function mountQuantizationLab(
 
     const v = Math.floor(selectedIdx / 8);
     const u = selectedIdx % 8;
-    const raw = dctCoeffs[selectedIdx];
+    const raw = Math.abs(dctCoeffs[selectedIdx]) < 0.05 ? 0 : dctCoeffs[selectedIdx];
     const qStep = qMat[selectedIdx];
     const qOut = quantized[selectedIdx];
     const rec = dequant[selectedIdx];
-    const err = rec - raw;
+    const rawErr = rec - dctCoeffs[selectedIdx];
+    const err = Math.abs(rawErr) < 0.05 ? 0 : rawErr;
 
     eqFormula.innerHTML = `
       <div>
@@ -209,7 +212,7 @@ export function mountQuantizationLab(
       <div style="font-size:12px; color:var(--ink-muted); margin-top:2px;">
         Reconstruct: ${qOut} × ${qStep} = <strong style="color:var(--ink-primary)">${rec.toFixed(0)}</strong>
         &nbsp;·&nbsp; Rounding error: <strong style="color:${Math.abs(err) > qStep * 0.4 ? 'var(--accent-vermilion)' : 'var(--ink-primary)'}">${err >= 0 ? '+' : ''}${err.toFixed(1)}</strong>
-        ${qOut === 0 && Math.abs(raw) > 0.5 ? '&nbsp;·&nbsp; <span style="color:var(--accent-vermilion)">Eliminated to zero!</span>' : ''}
+        ${qOut === 0 && Math.abs(raw) > 0.5 ? '&nbsp;·&nbsp; <span style="color:var(--accent-vermilion)">Rounded to zero</span>' : ''}
       </div>
     `;
   }
@@ -236,8 +239,10 @@ export function mountQuantizationLab(
       if (qValInt === 0) zeros++;
 
       // 1. Raw DCT cell
-      const rInt = Math.round(raw);
-      dctCells[i].textContent = String(rInt);
+      const rInt = Math.round(raw) || 0;
+      const rStr = String(rInt);
+      dctCells[i].textContent = rStr;
+      dctCells[i].style.fontSize = rStr.length >= 4 ? '9px' : '';
       const norm = Math.min(1, Math.abs(raw) / Math.max(40, maxDct * 0.45));
       if (Math.abs(rInt) === 0) {
         dctCells[i].style.background = 'rgba(255,255,255,0.02)';
@@ -257,7 +262,9 @@ export function mountQuantizationLab(
       qCells[i].style.color = qNorm > 0.45 ? '#FFF7E0' : '#C8CDD6';
 
       // 3. Quantized Output cell
-      outCells[i].textContent = String(qValInt);
+      const qStr = String(qValInt || 0);
+      outCells[i].textContent = qStr;
+      outCells[i].style.fontSize = qStr.length >= 4 ? '9px' : '';
       outCells[i].classList.toggle('is-zero', qValInt === 0);
       outCells[i].classList.toggle('is-nonzero', qValInt !== 0);
       outCells[i].classList.toggle('is-neg', qValInt < 0);

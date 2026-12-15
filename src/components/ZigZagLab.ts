@@ -20,10 +20,17 @@ export function mountZigZagLab(
   let quantized = new Int16Array(initialQuantized);
   let rle: RleResult = encodeBlockRLE(quantized);
   let blockLabel = initialLabel;
+  let currentQuality: number | null = 28;
   let step = 63; // Show full zig-zag & EOB collapse initially; pressing Play animates 0 -> 63
   let playing = false;
   let timerId: number | null = null;
   let fastMode = false;
+
+  // Lookup table from 8x8 flat index (r*8+c) -> zig-zag scan step
+  const flatToZig = new Uint8Array(64);
+  for (let z = 0; z < 64; z++) {
+    flatToZig[ZIGZAG_FLAT[z]] = z;
+  }
 
   container.innerHTML = `
     <div class="bench" data-testid="zigzag-bench">
@@ -72,11 +79,11 @@ export function mountZigZagLab(
               <div class="cmp-row">
                 <span style="font-weight:600; color:var(--ink-primary);">Zig-Zag + RLE</span>
                 <div class="cmp-track"><div class="cmp-fill is-rle" data-role="rle-bar" style="width:20%"></div></div>
-                <span style="text-align:right; font-weight:600; color:var(--accent-vermilion);" data-role="rle-count">—</span>
+                <span style="text-align:right; font-weight:600; color:var(--accent-vermilion);" data-role="rle-count">...</span>
               </div>
               <div style="display:flex; justify-content:space-between; font-family:var(--font-mono); font-size:11px; color:var(--ink-muted); padding-top:4px; border-top:1px solid var(--border-hairline);">
-                <span data-role="saved-summary">Tokens collapsed: —</span>
-                <span data-role="bits-summary">Block payload: ~— bits</span>
+                <span data-role="saved-summary">Tokens collapsed: ...</span>
+                <span data-role="bits-summary">Block payload: ... bits</span>
               </div>
             </div>
 
@@ -101,7 +108,7 @@ export function mountZigZagLab(
       </div>
 
       <div class="bench-footer">
-        <span class="hero-hint">Because low frequencies live top-left and zeros cluster bottom-right, diagonal scanning packs every zero into one giant tail.</span>
+        <span class="hero-hint">Click any cell or press Play Scan: low frequencies sit top-left and zeros cluster bottom-right, forming one trailing tail.</span>
         <span class="bench-subtitle" data-role="zz-src">${blockLabel}</span>
       </div>
     </div>
@@ -233,18 +240,22 @@ export function mountZigZagLab(
       const [cx, cy] = cellCenter(r, c, pad, cell);
       const visited = z <= step;
 
+      const text = String(val);
+      const isLong = text.length >= 4;
+      ctx.font =
+        val !== 0
+          ? `600 ${isLong ? 15 : 20}px "IBM Plex Mono", monospace`
+          : '400 17px "IBM Plex Mono", monospace';
+
       // Pill backdrop behind nonzero numbers so snake line never obscures digits
       if (val !== 0 || z === step) {
+        const pillW = Math.min(cell - 10, Math.max(40, ctx.measureText(text).width + 14));
         ctx.fillStyle = z === step ? '#E8B030' : '#15181F';
         ctx.beginPath();
-        ctx.roundRect(cx - 21, cy - 14, 42, 28, 6);
+        ctx.roundRect(cx - pillW / 2, cy - 14, pillW, 28, 6);
         ctx.fill();
       }
 
-      ctx.font =
-        val !== 0
-          ? '600 20px "IBM Plex Mono", monospace'
-          : '400 17px "IBM Plex Mono", monospace';
       ctx.fillStyle =
         z === step
           ? '#121418'
@@ -253,7 +264,7 @@ export function mountZigZagLab(
           : visited
           ? 'rgba(154, 160, 171, 0.42)'
           : 'rgba(154, 160, 171, 0.24)';
-      ctx.fillText(String(val), cx, cy + 1);
+      ctx.fillText(text, cx, cy + 1);
     }
 
     // 5. EOB stamp badge when scan reaches trailing zero region
@@ -268,7 +279,7 @@ export function mountZigZagLab(
       ctx.fill();
       ctx.fillStyle = '#FFFFFF';
       ctx.font = '700 15px "IBM Plex Mono", monospace';
-      ctx.fillText('EOB!', bx + 36, by + 15);
+      ctx.fillText('EOB', bx + 36, by + 15);
     }
   }
 
@@ -296,9 +307,13 @@ export function mountZigZagLab(
         html.push(
           `<span class="tok is-ac${isCurrent ? ' is-current' : ''}">${runPart}${tok.value >= 0 ? '+' : ''}${tok.value}</span>`
         );
+      } else if (tok.kind === 'zrl') {
+        html.push(
+          `<span class="tok is-zero${isCurrent ? ' is-current' : ''}">ZRL · 16×0</span>`
+        );
       } else if (tok.kind === 'eob') {
         html.push(
-          `<span class="tok is-eob${isCurrent ? ' is-current' : ''}">EOB · ${tok.zeroRun} zeros collapsed!</span>`
+          `<span class="tok is-eob${isCurrent ? ' is-current' : ''}">EOB · ${tok.zeroRun} zeros skipped</span>`
         );
       }
     }
@@ -332,7 +347,7 @@ export function mountZigZagLab(
       rle.trailingZeros > 0
         ? `Tail: ${rle.trailingZeros} zeros → 1 EOB`
         : 'Dense block (no trailing zeros)';
-    zzSrc.textContent = blockLabel;
+    zzSrc.textContent = currentQuality !== null ? `${blockLabel} · Q${currentQuality}` : blockLabel;
   }
 
   function render(): void {
@@ -350,6 +365,10 @@ export function mountZigZagLab(
   }
 
   function startPlayback(): void {
+    if (timerId !== null) {
+      window.clearInterval(timerId);
+      timerId = null;
+    }
     if (step >= 63) step = 0;
     playing = true;
     playBtn.textContent = '❚❚ Pause';
@@ -357,6 +376,10 @@ export function mountZigZagLab(
 
     const intervalMs = fastMode ? 45 : 115;
     timerId = window.setInterval(() => {
+      if (!container.isConnected) {
+        stopTimer();
+        return;
+      }
       if (step < 63) {
         step++;
         render();
@@ -365,6 +388,25 @@ export function mountZigZagLab(
       }
     }, intervalMs);
   }
+
+  canvas.style.cursor = 'pointer';
+  canvas.addEventListener('click', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    const cx = (e.clientX - rect.left) * scaleX;
+    const cy = (e.clientY - rect.top) * scaleY;
+    const pad = 16;
+    const cell = (canvas.width - pad * 2) / 8;
+    const col = Math.floor((cx - pad) / cell);
+    const row = Math.floor((cy - pad) / cell);
+    if (col >= 0 && col < 8 && row >= 0 && row < 8) {
+      stopTimer();
+      step = flatToZig[row * 8 + col];
+      render();
+    }
+  });
 
   playBtn.addEventListener('click', () => {
     if (playing) stopTimer();
@@ -398,9 +440,10 @@ export function mountZigZagLab(
     render();
   });
 
-  function setQuantized(newQuant: Int16Array, _q?: number, label?: string): void {
+  function setQuantized(newQuant: Int16Array, q?: number, label?: string): void {
     quantized = new Int16Array(newQuant);
     rle = encodeBlockRLE(quantized);
+    if (typeof q === 'number') currentQuality = q;
     if (label) blockLabel = label;
     render();
   }

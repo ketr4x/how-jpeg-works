@@ -98,42 +98,42 @@ export function mountBreakJpegLab(container: HTMLElement): BreakJpegHandle {
           </div>
         </div>
 
-        <div class="challenges-grid" aria-label="Artifact discovery challenges">
+        <div class="challenges-grid" aria-label="Artifact stress-test checklist">
           <div class="challenge-card" data-challenge="ringing">
             <div class="challenge-head">
-              <span>1. Trigger Mosquito Ringing</span>
+              <span>1. Mosquito Ringing</span>
               <span class="challenge-badge" aria-hidden="true">✓</span>
             </div>
             <div class="challenge-desc">
-              Stamp sharp text or draw 1px lines at low quality to make cosine waves ripple around hard edges.
+              Stamp sharp text or draw 1px lines at low quality to make cosine ripples appear around hard edges.
             </div>
           </div>
 
           <div class="challenge-card" data-challenge="chroma">
             <div class="challenge-head">
-              <span>2. Trigger Chroma Bleed</span>
+              <span>2. Chroma Bleed</span>
               <span class="challenge-badge" aria-hidden="true">✓</span>
             </div>
             <div class="challenge-desc">
-              Paint with the Red-on-Blue brush under 4:2:0 to watch quarter-res color smear across edges.
+              Paint with the Red-on-Blue brush under 4:2:0 to see quarter-resolution color smear across edges.
             </div>
           </div>
 
           <div class="challenge-card" data-challenge="blocking">
             <div class="challenge-head">
-              <span>3. Trigger 8×8 Blocking</span>
+              <span>3. 8×8 Blocking</span>
               <span class="challenge-badge" aria-hidden="true">✓</span>
             </div>
             <div class="challenge-desc">
-              Apply the Soft Sky Gradient and drop Quality below 20% to expose JPEG's 8×8 tile seams.
+              Fill with the Soft Sky Gradient and drop Quality below 20% to expose JPEG's 8×8 tile seams.
             </div>
           </div>
         </div>
       </div>
 
       <div class="bench-footer">
-        <span class="hero-hint" data-role="challenge-progress">Discovery Lab: 0 / 3 JPEG failure modes triggered — try each tool above!</span>
-        <span class="bench-subtitle" data-role="size-meta">RAW 144 KB → JPEG —</span>
+        <span class="hero-hint" data-role="challenge-progress">Artifacts triggered: 0 / 3. Try each tool above to provoke all three.</span>
+        <span class="bench-subtitle" data-role="size-meta">RAW 144 KB → JPEG ...</span>
       </div>
     </div>
   `;
@@ -186,10 +186,10 @@ export function mountBreakJpegLab(container: HTMLElement): BreakJpegHandle {
       Number(discovered.ringing) + Number(discovered.chroma) + Number(discovered.blocking);
     if (count === 3) {
       progressEl.textContent =
-        'All 3 / 3 JPEG failure modes unlocked! Toggle ×5 Error Heatmap to see the exact math residuals.';
+        'All 3 / 3 artifacts triggered. Toggle the ×5 Error Heatmap to inspect the per-pixel error.';
       progressEl.style.color = 'var(--accent-green)';
     } else {
-      progressEl.textContent = `Discovery Lab: ${count} / 3 JPEG failure modes triggered — try each tool above!`;
+      progressEl.textContent = `Artifacts triggered: ${count} / 3. Try each tool above to provoke all three.`;
       progressEl.style.color = '';
     }
   }
@@ -200,7 +200,7 @@ export function mountBreakJpegLab(container: HTMLElement): BreakJpegHandle {
       quality,
       subsampling,
       computeDiff: showHeatmap,
-      diffGain: 6.5,
+      diffGain: 5,
     });
 
     if (showHeatmap && res.diffImageData) {
@@ -333,19 +333,50 @@ export function mountBreakJpegLab(container: HTMLElement): BreakJpegHandle {
     usedChromaTool = true;
   }
 
-  function canvasCoords(e: PointerEvent): [number, number] {
+  function canvasCoords(e: PointerEvent): [number, number] | null {
     const rect = drawCanvas.getBoundingClientRect();
-    const x = ((e.clientX - rect.left) / rect.width) * W;
-    const y = ((e.clientY - rect.top) / rect.height) * H;
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    const x = Math.max(0, Math.min(W - 1, ((e.clientX - rect.left) / rect.width) * W));
+    const y = Math.max(0, Math.min(H - 1, ((e.clientY - rect.top) / rect.height) * H));
     return [x, y];
   }
 
   let drawing = false;
   let lastX = 0;
   let lastY = 0;
+  let pendingRaf: number | null = null;
+
+  function scheduleRecompute(): void {
+    if (pendingRaf !== null) return;
+    pendingRaf = window.requestAnimationFrame(() => {
+      pendingRaf = null;
+      recompute();
+    });
+  }
+
+  function flushRecompute(): void {
+    if (pendingRaf !== null) {
+      window.cancelAnimationFrame(pendingRaf);
+      pendingRaf = null;
+    }
+    recompute();
+  }
+
+  function endDraw(e: PointerEvent): void {
+    const wasDrawing = drawing;
+    drawing = false;
+    strokeBaseImage = null;
+    redBluePoints = [];
+    if (drawCanvas.hasPointerCapture(e.pointerId)) {
+      drawCanvas.releasePointerCapture(e.pointerId);
+    }
+    if (wasDrawing) flushRecompute();
+  }
 
   drawCanvas.addEventListener('pointerdown', (e) => {
-    const [x, y] = canvasCoords(e);
+    const pt = canvasCoords(e);
+    if (!pt) return;
+    const [x, y] = pt;
     if (activeTool === 'text') {
       stampTextAt(x, y);
       return;
@@ -369,12 +400,14 @@ export function mountBreakJpegLab(container: HTMLElement): BreakJpegHandle {
       redBluePoints = [[x, y]];
       drawRedOnBlueStroke(redBluePoints);
     }
-    recompute();
+    flushRecompute();
   });
 
   drawCanvas.addEventListener('pointermove', (e) => {
     if (!drawing) return;
-    const [x, y] = canvasCoords(e);
+    const pt = canvasCoords(e);
+    if (!pt) return;
+    const [x, y] = pt;
     if (activeTool === 'line') {
       drawPixelLine(lastX, lastY, x, y);
     } else if (activeTool === 'redblue') {
@@ -383,23 +416,17 @@ export function mountBreakJpegLab(container: HTMLElement): BreakJpegHandle {
     }
     lastX = x;
     lastY = y;
-    recompute();
+    scheduleRecompute();
   });
 
-  drawCanvas.addEventListener('pointerup', (e) => {
-    drawing = false;
-    strokeBaseImage = null;
-    redBluePoints = [];
-    if (drawCanvas.hasPointerCapture(e.pointerId)) {
-      drawCanvas.releasePointerCapture(e.pointerId);
-    }
-  });
+  drawCanvas.addEventListener('pointerup', endDraw);
+  drawCanvas.addEventListener('pointercancel', endDraw);
 
   function selectTool(tool: ToolId): void {
     activeTool = tool;
     toolBtns.forEach((b) => b.classList.toggle('is-active', b.dataset.tool === tool));
     toolHint.textContent = TOOL_HINTS[tool];
-    // Immediate action when clicking Soft Sky Gradient so user gets instant gratification
+    // Apply sky gradient immediately when selected
     if (tool === 'gradient') {
       drawSkyGradient();
     }
@@ -412,8 +439,11 @@ export function mountBreakJpegLab(container: HTMLElement): BreakJpegHandle {
   });
 
   container.querySelector('[data-action="clear"]')?.addEventListener('click', () => {
+    usedRingingTool = false;
+    usedChromaTool = false;
+    usedGradientTool = false;
     resetCanvas();
-    recompute();
+    flushRecompute();
   });
 
   qSlider.addEventListener('input', () => {

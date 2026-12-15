@@ -40,20 +40,18 @@ app.innerHTML = `
   </header>
 
   <main id="top">
-    <!-- ================================================================
-         HERO & OPENING HOOK
-         ================================================================ -->
+    <!-- Hero -->
     <section class="hero-section" data-section="top">
       <div class="prose">
         <div class="hero-kicker">
-          <span><span class="dot"></span>Interactive Optical Essay · ~8 Min Read &amp; Play</span>
+          <span><span class="dot"></span>Interactive Visual Essay · ~8 Min Read</span>
           <span>ISO/IEC 10918-1 · REAL-TIME MATH</span>
         </div>
         <h1>Squishing Light:<br />How JPEG Throws Away 90% of a Photo</h1>
         <p class="lead">
-          Every time you snap a photo, your camera records millions of raw red, green, and blue numbers.
-          Before that image ever reaches a friend’s phone, JPEG quietly deletes <strong>90% to 95%</strong> of the data—and somehow your brain barely notices.
-          Drag the slider and sweep the 6× darkroom loupe below to catch the illusion in the act.
+          Every time you take a photo, your camera records millions of raw red, green, and blue numbers.
+          Before that image reaches anyone else, JPEG throws away <strong>90% to 95%</strong> of those bytes, and your eyes barely notice.
+          Drag the divider and move the 6× loupe across the frame below to see what survives.
         </p>
       </div>
 
@@ -61,20 +59,19 @@ app.innerHTML = `
 
       <div class="prose">
         <p>
-          Look closely through the magnifying glass at <span class="inline-code">Q = 20%</span>.
-          A <strong>192 KB</strong> raw bitmap has been crushed down to roughly <strong>6–12 KB</strong>—over 93% of the original bytes gone.
-          From arm’s length the sunset still glows, yet inside the loupe you can spot faint rectangular seams every <strong>8 pixels</strong> and tiny ripples clinging to the stripes of the lighthouse.
+          Look closely through the loupe at <span class="inline-code">Q = 20%</span>.
+          A <strong>192 KB</strong> raw bitmap shrinks to roughly <strong>5–10 KB</strong>, dropping more than 94% of the original bytes.
+          At normal viewing distance the sunset holds up fine, yet under 6× magnification you can spot faint seams every <strong>8 pixels</strong> and small ripples clinging to the stripes of the lighthouse.
         </p>
         <p>
-          Those fingerprints aren’t accidents. JPEG isn’t a generic file zipper like ZIP or PNG—it is a carefully engineered <strong>optical heist</strong> built around human biology, trigonometry, and strategic forgetting.
-          Over the next five benches, we will run the real JPEG math step-by-step on this exact photo.
+          Those artifacts are side effects of how the format works. Unlike ZIP or PNG, which preserve every bit, JPEG trades away details that human vision struggles to pick out.
+          It does this in four stages: separating brightness from color, rewriting 8×8 patches as cosine patterns, rounding small weights to zero, and packing the zeros tightly.
+          Below, we will run each stage live on this same photo.
         </p>
       </div>
     </section>
 
-    <!-- ================================================================
-         CHAPTER 1: YCbCr & CHROMA SUBSAMPLING
-         ================================================================ -->
+    <!-- Chapter 1: YCbCr & Chroma Subsampling -->
     <section class="chapter" id="ch1" data-section="ch1">
       <div class="prose">
         <div class="chapter-header">
@@ -82,14 +79,14 @@ app.innerHTML = `
           <h2>Your Eyes Are Color-Blind (Sort Of)</h2>
         </div>
         <p>
-          Screens store photos as <strong>Red, Green, and Blue</strong>, giving all three channels identical resolution.
-          Your eyes don’t work like a screen. Your retina packs roughly <strong>120 million rod cells</strong> tuned to raw brightness, versus only <strong>6 million cone cells</strong> tuned to color.
-          We are extraordinarily sensitive to sharp shadows and edges, yet surprisingly forgiving when pure color is slightly blurry.
+          Screens store photos as <strong>Red, Green, and Blue</strong>, giving all three channels the same resolution.
+          Human vision does not budget detail that way. Our visual system resolves fine edges and contrast primarily through brightness, while color differences carry much lower spatial sharpness.
+          You notice a slightly out-of-focus shadow right away, yet a slightly smeared patch of color looks normal.
         </p>
         <p>
-          JPEG’s first move is a clean coordinate rotation called <strong>YCbCr</strong>.
-          Instead of R, G, and B, every pixel is split into one brightness channel (<strong>Y</strong>, luminance) and two color-difference channels: blue–yellow (<strong>Cb</strong>) and red–green (<strong>Cr</strong>).
-          Because brightness now lives alone in <strong>Y</strong>, JPEG can aggressively blur and shrink the color channels—a trick called <strong>chroma subsampling</strong>.
+          JPEG starts with a coordinate change called <strong>YCbCr</strong>.
+          Every pixel is split into one brightness channel (<strong>Y</strong>, luminance) and two color-difference channels: blue-yellow (<strong>Cb</strong>) and red-green (<strong>Cr</strong>).
+          Once brightness sits alone in <strong>Y</strong>, JPEG can safely downsample the two color channels, a step called <strong>chroma subsampling</strong>.
         </p>
       </div>
 
@@ -97,31 +94,29 @@ app.innerHTML = `
 
       <div class="prose">
         <div class="callout-note">
-          <strong>Try the shock test above:</strong> Click <em>“Try: Blur Color 4×”</em> and compare the result to the original—it still looks remarkably sharp.
-          Now click <em>“Try: Blur Luma 4×”</em>. The exact same amount of blur applied to brightness ruins the photograph instantly.
-          By storing <strong>Cb</strong> and <strong>Cr</strong> at half resolution in both directions (<span class="inline-code">4:2:0</span>), JPEG cuts raw pixel data in <strong>half</strong> before the famous math even starts.
+          <strong>Try the comparison above:</strong> Click <em>“Try: Blur Color (5 px)”</em> and compare the output to the original. The edges stay crisp.
+          Now click <em>“Try: Blur Luma (5 px)”</em>. That exact same blur on brightness turns the photograph to mush.
+          Storing <strong>Cb</strong> and <strong>Cr</strong> at half width and half height (<span class="inline-code">4:2:0</span>) cuts raw pixel data in <strong>half</strong> before any frequency math even runs.
         </div>
       </div>
     </section>
 
-    <!-- ================================================================
-         CHAPTER 2: THE 64 MAGIC CHECKERBOARDS (2D DCT)
-         ================================================================ -->
+    <!-- Chapter 2: 2D DCT -->
     <section class="chapter" id="ch2" data-section="ch2">
       <div class="prose">
         <div class="chapter-header">
           <div class="chapter-eyebrow">Chapter 02 · Frequency Space</div>
-          <h2>The 64 Magic Checkerboards</h2>
+          <h2>64 Cosine Patterns</h2>
         </div>
         <p>
-          Half the data is gone, but we still need to drop another 80%.
-          To do that, JPEG slices each channel into tiny <strong>8×8 pixel tiles</strong>—64 pixels at a time—and asks a brilliant question:
-          <em>instead of listing 64 individual pixel brightnesses, can we describe this tile as a recipe of smooth waves?</em>
+          Half the data is gone, but JPEG still wants to drop another 80%.
+          To get there, it slices each channel into <strong>8×8 pixel squares</strong> (64 pixels at a time).
+          Instead of listing 64 separate brightness values, it rewrites each square as a recipe of simple waves.
         </p>
         <p>
-          Meet the <strong>2D Discrete Cosine Transform (DCT)</strong>.
-          Every possible 8×8 grayscale patch in the universe—whether it’s a lighthouse stripe, a face, or random scribbles you paint yourself—can be rebuilt <em>with zero error</em> by adding together weighted copies of the <strong>64 cosine checkerboards</strong> below.
-          The top-left tile (<span class="inline-code">DC</span>) is pure average brightness. Moving right adds faster horizontal stripes; moving down adds faster vertical stripes; the bottom-right corner is a frantic 1-pixel checkerboard.
+          This step is the <strong>2D Discrete Cosine Transform (DCT)</strong>.
+          Any 8×8 grayscale patch (a lighthouse stripe, a face, or pixels you paint yourself below) can be rebuilt <em>with zero error</em> by adding together weighted copies of the <strong>64 cosine patterns</strong> shown here.
+          The top-left tile (<span class="inline-code">DC</span>) is flat average brightness. Moving right adds faster horizontal stripes, moving down adds faster vertical stripes, and the bottom-right corner alternates every pixel.
         </p>
       </div>
 
@@ -129,34 +124,32 @@ app.innerHTML = `
 
       <div class="prose">
         <p>
-          Drag the <strong>Keep Top K Frequencies</strong> slider down to <strong>1</strong> and slowly sweep upward.
-          Watch the magic: by the time you reach just <strong>8 to 12 waves</strong>—less than a fifth of the grid—the reconstructed 8×8 patch is already almost indistinguishable from the original.
-          Notice how the magnitude bars under the bottom-right tiles are tiny. Real photographs put nearly all of their energy into the gentle top-left waves.
+          Drag the <strong>Keep Top K Frequencies</strong> slider down to <strong>1</strong> and slide it upward slowly.
+          By the time you include <strong>8 to 12 patterns</strong> (less than a fifth of the grid), the rebuilt 8×8 square is already close to the original.
+          Check the magnitude bars under the bottom-right tiles: in real photographs, nearly all of the energy concentrates in the gentle top-left patterns.
         </p>
         <p>
-          Crucially, the DCT itself hasn’t thrown away a single bit yet—with all 64 waves active, it’s completely reversible.
-          All the DCT did was <strong>sort the information</strong> by how much your eyes care about it, piling the precious structure in the top-left corner and herding the invisible high-frequency fuzz into the bottom-right.
+          The DCT has not thrown away a single bit yet. With all 64 patterns enabled, you get the exact original pixels back.
+          All the DCT did was <strong>sort the information</strong> by visual importance, crowding the essential shape into the top-left corner and pushing fine detail into the bottom-right.
         </p>
       </div>
     </section>
 
-    <!-- ================================================================
-         CHAPTER 3: QUANTIZATION
-         ================================================================ -->
+    <!-- Chapter 3: Quantization -->
     <section class="chapter" id="ch3" data-section="ch3">
       <div class="prose">
         <div class="chapter-header">
           <div class="chapter-eyebrow">Chapter 03 · Lossy Compression</div>
-          <h2>Quantization: The Art of Forgetting</h2>
+          <h2>Quantization: Rounding Away Detail</h2>
         </div>
         <p>
-          Now comes the only step in JPEG that actually throws information away—and it is astonishingly simple.
-          Take the 8×8 grid of DCT weights from the exact block you just inspected, divide every number by a matching step size from a <strong>Quantization Table (Q)</strong>, and <strong>round to the nearest whole integer</strong>.
+          This is the only step in JPEG that actually discards information, and the arithmetic is elementary.
+          Take the 8×8 grid of DCT weights from the block you just picked, divide each entry by the matching divisor in a <strong>Quantization Table (Q)</strong>, and <strong>round to the nearest integer</strong>.
         </p>
         <p>
-          Here is the secret sauce of JPEG’s standard <strong>Annex K table</strong>: the divisors in the top-left corner are small (keeping gentle shading accurate), while the divisors in the bottom-right corner are huge (often 100+).
-          When a small high-frequency weight gets divided by 140 and rounded, it collapses straight to <strong>zero</strong>.
-          Hover over any cell below to inspect the exact division, reconstruction, and rounding error—and try switching presets to see what happens when JPEG forgets the wrong frequencies.
+          JPEG’s standard <strong>Annex K table</strong> uses small divisors in the top-left corner (keeping smooth shading accurate) and large divisors in the bottom-right corner (often over 100).
+          When a small high-frequency weight gets divided by 140 and rounded, it turns straight into <strong>0</strong>.
+          Hover or click any cell below to inspect the division, reconstruction, and rounding error, then switch presets to compare tables.
         </p>
       </div>
 
@@ -164,30 +157,28 @@ app.innerHTML = `
 
       <div class="prose">
         <p>
-          Switch to <strong>“Preserve High Freqs (Broken!)”</strong> and glance at the tiny <em>After Q</em> patch.
-          Even with the same average compression strength, protecting fine high-frequency jitter while coarsely rounding the top-left DC and low frequencies immediately shatters the block’s brightness and tone.
-          That’s why JPEG’s Annex K matrix was painstakingly tuned by vision scientists in the late 1980s through psychovisual experiments on human observers.
+          Switch to <strong>“Preserve High Freqs (Broken!)”</strong> and check the small <em>After Q</em> thumbnail.
+          Even at the same average step size, keeping high-frequency jitter while coarsely rounding the top-left DC and low frequencies immediately wrecks the block’s tone.
+          JPEG’s Annex K matrix came out of psychovisual experiments in the late 1980s, tuned around which spatial frequencies people notice first.
         </p>
       </div>
     </section>
 
-    <!-- ================================================================
-         CHAPTER 4: ZIG-ZAG & RUN-LENGTH COLLAPSE
-         ================================================================ -->
+    <!-- Chapter 4: Zig-Zag & Run-Length Collapse -->
     <section class="chapter" id="ch4" data-section="ch4">
       <div class="prose">
         <div class="chapter-header">
           <div class="chapter-eyebrow">Chapter 04 · Entropy Coding</div>
-          <h2>The Zig-Zag Snake &amp; Run-Length Collapse</h2>
+          <h2>The Zig-Zag Scan &amp; Run-Length Collapse</h2>
         </div>
         <p>
-          Quantization just turned ~80% of our 8×8 matrix into zeros, all huddled together in the bottom-right triangle.
-          If we saved the grid row by row, those zeros would be chopped up by nonzero numbers at the start of each new line.
+          Quantization just turned roughly 80% of our 8×8 matrix into zeros, clustered mostly in the bottom-right triangle.
+          Saving the grid row by row would break those zeros up whenever a new row begins with a nonzero weight.
         </p>
         <p>
-          Instead, JPEG unspools the 8×8 grid along a clever <strong>diagonal zig-zag path</strong>, visiting the lowest frequencies first and spiraling toward the highest.
-          That packs all the surviving nonzero weights up front and merges the remaining sea of zeros into one uninterrupted tail.
-          Instead of writing forty zeros in a row, JPEG emits a single 4-bit codeword—<strong>EOB (End of Block)</strong>—meaning <em>“everything else in this 8×8 square is zero, move on!”</em>
+          Instead, JPEG reads the 8×8 grid along a <strong>diagonal zig-zag path</strong>, visiting low frequencies first and high frequencies last.
+          That packs the surviving nonzero numbers up front and merges the remaining zeros into one uninterrupted tail.
+          Rather than writing forty zeros in a row, the encoder emits a single 4-bit codeword, <strong>EOB (End of Block)</strong>, meaning every remaining entry in this 8×8 block is zero.
         </p>
       </div>
 
@@ -195,16 +186,14 @@ app.innerHTML = `
 
       <div class="prose">
         <p>
-          Hit <strong>Play Scan</strong> to watch the snake collect the few surviving coefficients and snap shut with <span class="inline-code">EOB</span>.
-          Finally, JPEG packs those compact <span class="inline-code">(zero-run, value)</span> pairs with <strong>Huffman coding</strong>—giving common symbols like <span class="inline-code">EOB</span> and small <span class="inline-code">±1</span> weights the shortest bit strings.
-          Across 1,000 blocks, 192,000 raw bytes melt into ~10,000 bytes.
+          Hit <strong>Play Scan</strong> (or click any cell on the 8×8 grid) to watch the scanner collect the surviving coefficients and end with <span class="inline-code">EOB</span>.
+          Finally, JPEG packs those <span class="inline-code">(zero-run, value)</span> pairs with <strong>Huffman coding</strong>, assigning the shortest bit strings to frequent symbols like <span class="inline-code">EOB</span> and small <span class="inline-code">±1</span> weights.
+          Across 1,000 blocks, 192,000 raw bytes shrink to around 10,000.
         </p>
       </div>
     </section>
 
-    <!-- ================================================================
-         CHAPTER 5: BREAK JPEG! ARTIFACT SANDBOX
-         ================================================================ -->
+    <!-- Chapter 5: Break JPEG Sandbox -->
     <section class="chapter" id="ch5" data-section="ch5">
       <div class="prose">
         <div class="chapter-header">
@@ -212,13 +201,12 @@ app.innerHTML = `
           <h2>Break JPEG Yourself</h2>
         </div>
         <p>
-          Every assumption JPEG makes about “natural photographs” is also a weakness you can exploit.
-          JPEG assumes colors change gently, edges aren’t razor-sharp synthetic 1-pixel steps, and neighboring 8×8 blocks blend softly.
-          Give it crisp typography, neon red-on-blue graphics, or subtle gradients squeezed too hard—and the underlying math bursts straight through the surface.
+          Every shortcut JPEG relies on assumes you are compressing a smooth, natural photograph.
+          Give it hard typography, saturated red ink on deep blue, or a gentle gradient squeezed too hard, and the underlying 8×8 math breaks straight through to the surface.
         </p>
         <p>
-          Use the specimen tools below to sabotage the encoder in real time.
-          Toggle the <strong>×5 Error Heatmap</strong> to illuminate the invisible math residuals glowing around every artifact, and see if you can unlock all three classic JPEG failure modes.
+          Use the tools below to push the encoder past its comfort zone.
+          Toggle the <strong>×5 Error Heatmap</strong> to highlight where the compressed output diverges from your drawing, and try provoking all three classic artifacts: mosquito ringing, chroma bleed, and 8×8 blocking.
         </p>
       </div>
 
@@ -226,19 +214,19 @@ app.innerHTML = `
 
       <div class="prose">
         <p>
-          Once you’ve seen mosquito ringing ripple out of truncated cosine waves, chroma bleed smear red ink across blue paper in <span class="inline-code">4:2:0</span>, and 8×8 blocks fracture a twilight sky, you’ll never look at a compressed meme or web photo the same way again.
-          Every JPEG on the internet is a quiet negotiation between <strong>trigonometry</strong>, <strong>human eyeballs</strong>, and <strong>how much light you’re willing to throw away</strong>.
+          Once you recognize cosine ringing around sharp type, <span class="inline-code">4:2:0</span> chroma smear on red-on-blue graphics, and 8×8 tile boundaries across a twilight sky, you start spotting them in compressed images all over the web.
+          Every JPEG file is a visible trade-off between trigonometry, human perception, and file size.
         </p>
       </div>
     </section>
 
     <footer class="colophon">
       <div class="colophon-grid">
-        <span>SQUISHING LIGHT · BUILT WITH ZERO AI ASSETS</span>
-        <span>GENUINE BT.601 · 2D DCT-II · ANNEX K · RLE</span>
+        <span>SQUISHING LIGHT · 100% PROCEDURAL CANVAS SCENES</span>
+        <span>BT.601 · 2D DCT-II · ANNEX K · RLE</span>
       </div>
       <p style="margin-top:10px; font-size:13px; color:var(--ink-muted);">
-        All test photographs are synthesized deterministically in real time via Canvas 2D geometry, and every JPEG preview runs a full TypeScript YCbCr → 8×8 DCT → Quantization → IDCT pipeline directly in your browser.
+        All test scenes are drawn deterministically in real time with Canvas 2D, and every JPEG preview runs a full TypeScript YCbCr → 8×8 DCT → Quantization → IDCT pipeline in your browser.
       </p>
     </footer>
   </main>
@@ -266,7 +254,7 @@ const ch2Handle = mountDctPlayground(ch2El, initialScene, (block, label) => {
 quantHandle = mountQuantizationLab(
   ch3El,
   ch2Handle.getBlock(),
-  'Lighthouse · Block (27, 11)',
+  ch2Handle.getLabel(),
   (quantized, quality, label) => {
     zigzagHandle?.setQuantized(quantized, quality, label);
   }
@@ -275,7 +263,7 @@ quantHandle = mountQuantizationLab(
 zigzagHandle = mountZigZagLab(
   ch4El,
   quantHandle.getQuantized(),
-  'Lighthouse · Block (27, 11)'
+  ch2Handle.getLabel()
 );
 
 mountBreakJpegLab(ch5El);

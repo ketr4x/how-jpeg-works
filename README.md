@@ -2,30 +2,28 @@
 
 ![Squishing Light preview](./thumbnail.png)
 
-An interactive Swiss photolab explorable essay demonstrating how JPEG compresses photographic images by 90%–95% using genuine, real-time JPEG mathematics directly in the browser—with **zero external or AI-generated image assets**.
+An interactive visual essay showing how baseline JPEG shrinks photographs by 90% to 95%. Every diagram runs a real TypeScript implementation of the ISO/IEC 10918-1 pipeline in the browser (BT.601 YCbCr conversion, chroma subsampling, 2D orthonormal 8×8 DCT/IDCT, Annex K quantization tables, zig-zag scanning, run-length encoding, and entropy bit estimation), with all test scenes drawn procedurally on Canvas 2D.
 
-## What’s Inside
+## Interactive Labs
 
-Every interactive specimen bench runs a full TypeScript implementation of the baseline ISO/IEC 10918-1 JPEG pipeline (BT.601 YCbCr conversion, chroma subsampling, 2D orthonormal 8×8 DCT/IDCT, standard Annex K luminance & chrominance quantization tables, zig-zag scanning, run-length encoding, and entropy size estimation):
+1. **FIG 00: Live Optical Compressor & 6× Loupe.** Drag a before/after divider across four procedural Canvas 2D scenes (*Lighthouse at Sunset*, *Botanical Still Life*, *Swiss Type & Test Chart*, and *Studio Rim Silhouette*), inspect 8×8 block boundaries through a 6× loupe, and adjust the quality slider to watch a 192 KB bitmap shrink to around 5–10 KB.
+2. **FIG 01: Your Eyes Are Color-Blind (Sort Of).** Split any scene into Y (brightness), Cb (blue-yellow), and Cr (red-green) plates, blur brightness and color independently, and compare `4:4:4`, `4:2:2`, `4:2:0`, and `4:1:1` chroma subsampling.
+3. **FIG 02: 64 Cosine Patterns (2D DCT Builder).** Pick any 8×8 block from the scene, or paint pixels directly on the 8×8 input grid. Click or drag across the 64 cosine basis tiles, or move the **Keep Top K Frequencies** slider from 1 to 64 to watch the patch rebuild from a flat average into the original square.
+4. **FIG 03: Quantization Matrix Inspector.** Compare the Raw DCT, Divisor Table (Q), and Quantized Output grids side by side. Hover or focus any cell to see the exact `round(DCT ÷ Q)` calculation and rounding error, and compare *Standard JPEG (Annex K)*, *Uniform (Naive)*, and *Preserve High Freqs (Broken!)*.
+5. **FIG 04: The Zig-Zag Scan & Run-Length Collapse.** Play, step, or click any cell on the quantized 8×8 grid to trace the diagonal scan order and watch trailing zeros collapse into a single `EOB` (End of Block) marker.
+6. **FIG 05: Break JPEG (Artifact Sandbox).** Stamp sharp type, paint red-on-blue strokes, draw 1px lines, or fill a smooth sky gradient. Toggle the **×5 Error Heatmap** to inspect per-pixel error and provoke mosquito ringing, chroma bleed, and 8×8 blocking.
 
-- **FIG 00 — Live Optical Compressor & 6× Loupe:** Drag a before/after split divider across 4 deterministic procedural Canvas 2D scenes (*Lighthouse at Sunset*, *Botanical Still Life*, *Swiss Type & Test Chart*, *Studio Rim Silhouette*), sweep a live 6× optical loupe with optional 8×8 block boundary guides, and watch raw 192 KB bitmaps drop to ~5–10 KB.
-- **FIG 01 — Your Eyes Are Color-Blind (Sort Of):** Separate any scene into **Y (Brightness)**, **Cb (Blue–Yellow)**, and **Cr (Red–Green)** specimen plates, compare independent brightness vs. color blur, and switch between `4:4:4`, `4:2:2`, `4:2:0`, and `4:1:1` chroma subsampling.
-- **FIG 02 — The 64 Magic Checkerboards (2D DCT Builder):** Sample any 8×8 block from the live photo—or paint your own 8×8 pixels directly—then click/drag across all 64 cosine basis tiles or slide **Keep Top K Frequencies (`1 → 64`)** to watch the patch morph from flat DC gray back into the original block.
-- **FIG 03 — Quantization Matrix Inspector:** Inspect synchronized **Raw DCT**, **Divisor Table (Q)**, and **Quantized Output** grids side-by-side. Hover any cell for the exact `round(DCT ÷ Q)` reconstruction equation, and compare *Standard JPEG (Annex K)*, *Uniform (Naive)*, and *Preserve High Freqs (Broken!)*.
-- **FIG 04 — The Zig-Zag Snake & Run-Length Collapse:** Step or play the animated diagonal zig-zag scanner across the live quantized 8×8 block and watch trailing zeros collapse into a single `EOB` (End of Block) token.
-- **FIG 05 — Break JPEG! (Artifact Sandbox):** Draw and stamp razor-sharp type, red-on-blue strokes, 1px lines, checkerboards, and soft sky gradients with a live **×5 Error Heatmap** toggle and 3 discovery challenges (*Mosquito Ringing*, *Chroma Bleed*, and *8×8 Blocking*).
-
-## Local Development & Static Build
+## Local Development
 
 ```bash
 npm install
 npm run dev      # Start local Vite dev server
-npm run build    # Type-check and output static site to dist/
+npm run build    # Type-check and build static output to dist/
 npm run preview  # Preview the production dist/ bundle
 ```
 
-Configured with `base: './'` in `vite.config.ts` so `dist/` deploys cleanly to GitHub Pages, Vercel, Netlify, or any static file host.
+`vite.config.ts` sets `base: './'`, so `dist/` deploys cleanly to GitHub Pages, Vercel, Netlify, or any static file server.
 
 ## License
 
-MIT — see [LICENSE](./LICENSE).
+MIT. See [LICENSE](./LICENSE).
