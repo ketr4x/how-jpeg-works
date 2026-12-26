@@ -1,29 +1,30 @@
-# Squishing Light: How JPEG Throws Away 90% of a Photo
+# Squishing Light: How JPEG Works
 
-![Squishing Light preview](./thumbnail.png)
+![Preview](./thumbnail.png)
 
-An interactive visual essay showing how baseline JPEG shrinks photographs by 90% to 95%. Every diagram runs a real TypeScript implementation of the ISO/IEC 10918-1 pipeline in the browser (BT.601 YCbCr conversion, chroma subsampling, 2D orthonormal 8×8 DCT/IDCT, Annex K quantization tables, zig-zag scanning, run-length encoding, and entropy bit estimation), with all test scenes drawn procedurally on Canvas 2D.
+Interactive walkthrough of how baseline JPEG shrinks images by 90%+. The math pipeline in `src/engine/jpeg.ts` runs live in the browser: BT.601 RGB to YCbCr conversion, chroma subsampling, 8×8 2D DCT/IDCT, ISO/IEC 10918-1 Annex K quantization tables, zig-zag ordering, and run-length encoding. Test scenes are drawn on Canvas 2D in `src/scenes/procedural.ts`.
 
-## Interactive Labs
+## What's in here
 
-1. **FIG 00: Live Optical Compressor & 6× Loupe.** Drag a before/after divider across four procedural Canvas 2D scenes (*Lighthouse at Sunset*, *Botanical Still Life*, *Swiss Type & Test Chart*, and *Studio Rim Silhouette*), inspect 8×8 block boundaries through a 6× loupe, and adjust the quality slider to watch a 192 KB bitmap shrink to around 5–10 KB.
-2. **FIG 01: Your Eyes Are Color-Blind (Sort Of).** Split any scene into Y (brightness), Cb (blue-yellow), and Cr (red-green) plates, blur brightness and color independently, and compare `4:4:4`, `4:2:2`, `4:2:0`, and `4:1:1` chroma subsampling.
-3. **FIG 02: 64 Cosine Patterns (2D DCT Builder).** Pick any 8×8 block from the scene, or paint pixels directly on the 8×8 input grid. Click or drag across the 64 cosine basis tiles, or move the **Keep Top K Frequencies** slider from 1 to 64 to watch the patch rebuild from a flat average into the original square.
-4. **FIG 03: Quantization Matrix Inspector.** Compare the Raw DCT, Divisor Table (Q), and Quantized Output grids side by side. Hover or focus any cell to see the exact `round(DCT ÷ Q)` calculation and rounding error, and compare *Standard JPEG (Annex K)*, *Uniform (Naive)*, and *Preserve High Freqs (Broken!)*.
-5. **FIG 04: The Zig-Zag Scan & Run-Length Collapse.** Play, step, or click any cell on the quantized 8×8 grid to trace the diagonal scan order and watch trailing zeros collapse into a single `EOB` (End of Block) marker.
-6. **FIG 05: Break JPEG (Artifact Sandbox).** Stamp sharp type, paint red-on-blue strokes, draw 1px lines, or fill a smooth sky gradient. Toggle the **×5 Error Heatmap** to inspect per-pixel error and provoke mosquito ringing, chroma bleed, and 8×8 blocking.
+1. **Before/after compressor & 6× loupe:** Drag the split bar across four test scenes, zoom into 8×8 blocks, and adjust quality to see file size drop from 192 KB to a few kilobytes.
+2. **YCbCr & chroma subsampling:** Inspect the Y, Cb, and Cr channels separately, blur luma vs. chroma independently, and compare `4:4:4`, `4:2:2`, `4:2:0`, and `4:1:1`.
+3. **8×8 2D DCT builder:** Pick any block from the scene or paint your own 8×8 patch, toggle individual cosine basis tiles, or sweep the top-K frequency slider from 1 to 64.
+4. **Quantization table inspector:** View Raw DCT, divisor table `Q`, and quantized values side by side, hover cells to inspect `round(DCT ÷ Q)`, and compare standard Annex K against uniform and broken tables.
+5. **Zig-zag scan & RLE:** Step through the diagonal scan order and watch trailing zeros collapse into an `EOB` token.
+6. **Break JPEG sandbox:** Draw sharp text, red-on-blue strokes, 1px lines, or gradients, toggle a ×5 error heatmap, and trigger ringing, chroma bleed, and 8×8 blocking.
 
-## Local Development
+## Dev & build
 
 ```bash
 npm install
-npm run dev      # Start local Vite dev server
-npm run build    # Type-check and build static output to dist/
-npm run preview  # Preview the production dist/ bundle
+npm run dev
 ```
 
-`vite.config.ts` sets `base: './'`, so `dist/` deploys cleanly to GitHub Pages, Vercel, Netlify, or any static file server.
+```bash
+npm run build
+npm run preview
+```
 
 ## License
 
-MIT. See [LICENSE](./LICENSE).
+[MIT](./LICENSE)
