@@ -1,6 +1,8 @@
 # Squishing Light: How JPEG Works
 
-![Preview](./thumbnail.png)
+[jpeg.ketrax.ovh](https://jpeg.ketrax.ovh)
+
+![Preview](./public/thumbnail.png)
 
 Interactive walkthrough of how baseline JPEG shrinks images by 90%+. The math pipeline in `src/engine/jpeg.ts` runs live in the browser: BT.601 RGB to YCbCr conversion, chroma subsampling, 8×8 2D DCT/IDCT, ISO/IEC 10918-1 Annex K quantization tables, zig-zag ordering, and run-length encoding. Test scenes are drawn on Canvas 2D in `src/scenes/procedural.ts`.
 
