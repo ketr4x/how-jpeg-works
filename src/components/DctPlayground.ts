@@ -16,6 +16,7 @@ import {
 
 export interface DctPlaygroundHandle {
   setScene: (id: SceneId) => void;
+  refreshScene: () => void;
   getBlock: () => Float32Array;
   getLabel: () => string;
   setKeepK: (k: number) => void;
@@ -42,6 +43,7 @@ export function mountDctPlayground(
   let customMask = false;
   let orderMode: 'zigzag' | 'energy' = 'zigzag';
   let paintShade = SHADES[0];
+  let customBlock = false;
   let inspectedIdx = 1; // (row 0, col 1) horizontal gradient wave
 
   // Precompute all 64 basis patterns
@@ -70,8 +72,8 @@ export function mountDctPlayground(
           <span>64-Tile 2D Discrete Cosine Transform Builder</span>
         </div>
         <div class="seg-group" role="group" aria-label="Frequency ordering mode" data-role="order-mode">
-          <button type="button" class="seg-btn is-active" data-order="zigzag">Low→High (Zig-Zag)</button>
-          <button type="button" class="seg-btn" data-order="energy">Strongest First</button>
+          <button type="button" class="seg-btn is-active" data-order="zigzag" aria-pressed="true">Low→High (Zig-Zag)</button>
+          <button type="button" class="seg-btn" data-order="energy" aria-pressed="false">Strongest First</button>
         </div>
       </div>
 
@@ -109,7 +111,7 @@ export function mountDctPlayground(
                   <span class="mono" style="font-size:10px; color:var(--ink-on-dark-muted); margin-right:2px;">INK:</span>
                   ${SHADES.map(
                     (s, i) =>
-                      `<button type="button" class="shade-swatch${i === 0 ? ' is-active' : ''}" data-shade="${s}" style="background:rgb(${s},${s},${s})" title="Paint brightness ${s}" aria-label="Paint brightness ${s}"></button>`
+                      `<button type="button" class="shade-swatch${i === 0 ? ' is-active' : ''}" data-shade="${s}" style="background:rgb(${s},${s},${s})" title="Paint brightness ${s}" aria-label="Paint brightness ${s}" aria-pressed="${i === 0}"></button>`
                   ).join('')}
                 </div>
 
@@ -229,7 +231,7 @@ export function mountDctPlayground(
     tile.className = 'basis-tile';
     tile.dataset.idx = String(i);
     tile.setAttribute('role', 'gridcell');
-    tile.setAttribute('tabindex', '0');
+    tile.setAttribute('tabindex', i === inspectedIdx ? '0' : '-1');
     tile.setAttribute('aria-label', `Basis wave u=${u}, v=${v}`);
     tile.setAttribute('title', `Basis (u=${u}, v=${v})`);
 
@@ -244,6 +246,18 @@ export function mountDctPlayground(
         customMask = true;
         inspectedIdx = i;
         renderReconstruction();
+        return;
+      }
+      let nextIdx: number | null = null;
+      if (e.key === 'ArrowRight') nextIdx = v * 8 + ((u + 1) % 8);
+      else if (e.key === 'ArrowLeft') nextIdx = v * 8 + ((u + 7) % 8);
+      else if (e.key === 'ArrowDown') nextIdx = ((v + 1) % 8) * 8 + u;
+      else if (e.key === 'ArrowUp') nextIdx = ((v + 7) % 8) * 8 + u;
+      if (nextIdx !== null) {
+        e.preventDefault();
+        inspectedIdx = nextIdx;
+        updateInspector();
+        tileEls[nextIdx].focus();
       }
     });
 
@@ -336,16 +350,24 @@ export function mountDctPlayground(
     inspectTitle.textContent = `Wave (u=${u}, v=${v}) · ${freqDesc}`;
     inspectFormula.textContent = `cos(π(2x+1)·${u}/16) × cos(π(2y+1)·${v}/16)`;
 
-    const w = dctCoeffs[inspectedIdx];
-    const sign = w >= 0 ? '+' : '';
+    const rawW = dctCoeffs[inspectedIdx];
+    const w = Math.abs(rawW) < 0.05 ? 0 : rawW;
+    const sign = w > 0 ? '+' : '';
     inspectWeight.textContent = `Weight: ${sign}${w.toFixed(1)}`;
-    inspectWeight.style.color = w >= 0 ? 'var(--accent-vermilion)' : 'var(--accent-cb)';
+    inspectWeight.style.color =
+      w === 0
+        ? 'var(--ink-muted)'
+        : w > 0
+        ? 'var(--accent-vermilion)'
+        : 'var(--accent-cb)';
     inspectStatus.textContent = activeMask[inspectedIdx]
       ? 'ACTIVE · Included in reconstruction'
       : 'DISABLED · Dropped from sum';
 
     tileEls.forEach((el, idx) => {
-      el.classList.toggle('is-selected', idx === inspectedIdx);
+      const selected = idx === inspectedIdx;
+      el.classList.toggle('is-selected', selected);
+      el.setAttribute('tabindex', selected ? '0' : '-1');
     });
   }
 
@@ -382,7 +404,7 @@ export function mountDctPlayground(
 
       const c = dctCoeffs[i];
       const mag = i === 0 ? Math.abs(c) * 0.35 : Math.abs(c);
-      const pct = Math.min(100, Math.max(2, (mag / maxMag) * 100));
+      const pct = Math.abs(c) < 0.05 ? 0 : Math.min(100, Math.max(3, (mag / maxMag) * 100));
       barFills[i].style.width = `${pct.toFixed(1)}%`;
       barFills[i].className = `basis-bar-fill ${c >= 0 ? 'is-pos' : 'is-neg'}`;
     }
@@ -427,6 +449,7 @@ export function mountDctPlayground(
     blockY = Math.max(0, Math.min(SCENE_HEIGHT - 8, Math.floor((ny * SCENE_HEIGHT) / 8) * 8));
     const meta = getSceneMeta(sceneId);
     blockLabel = `${meta.shortName} · Block (${blockX / 8}, ${blockY / 8})`;
+    customBlock = false;
     pixels = extractLumaBlock(srcData, blockX, blockY);
     renderPicker();
     recomputeFromPixels(false);
@@ -458,6 +481,7 @@ export function mountDctPlayground(
     const px = Math.max(0, Math.min(7, Math.floor(((e.clientX - rect.left) / rect.width) * 8)));
     const py = Math.max(0, Math.min(7, Math.floor(((e.clientY - rect.top) / rect.height) * 8)));
     pixels[py * 8 + px] = paintShade;
+    customBlock = true;
     blockLabel = 'Custom Painted 8×8 Patch';
     recomputeFromPixels(false);
   }
@@ -483,7 +507,11 @@ export function mountDctPlayground(
   shadeBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
       paintShade = Number(btn.dataset.shade);
-      shadeBtns.forEach((b) => b.classList.toggle('is-active', b === btn));
+      shadeBtns.forEach((b) => {
+        const active = b === btn;
+        b.classList.toggle('is-active', active);
+        b.setAttribute('aria-pressed', String(active));
+      });
     });
   });
 
@@ -505,6 +533,7 @@ export function mountDctPlayground(
           pixels[y * 8 + x] = val;
         }
       }
+      customBlock = true;
       blockLabel = `Preset: ${btn.textContent}`;
       recomputeFromPixels(false);
     });
@@ -573,7 +602,11 @@ export function mountDctPlayground(
     btn.addEventListener('click', () => {
       orderMode = btn.dataset.order as 'zigzag' | 'energy';
       customMask = false;
-      orderBtns.forEach((b) => b.classList.toggle('is-active', b === btn));
+      orderBtns.forEach((b) => {
+        const active = b === btn;
+        b.classList.toggle('is-active', active);
+        b.setAttribute('aria-pressed', String(active));
+      });
       applyKeepKMask();
       renderReconstruction();
     });
@@ -591,10 +624,21 @@ export function mountDctPlayground(
     blockX = meta.defaultBlockX;
     blockY = meta.defaultBlockY;
     blockLabel = `${meta.shortName} · Block (${blockX / 8}, ${blockY / 8})`;
+    customBlock = false;
     pixels = extractLumaBlock(srcData, blockX, blockY);
     customMask = false;
     renderPicker();
     recomputeFromPixels(true);
+  }
+
+  function refreshScene(): void {
+    srcData = getSceneImageData(sceneId);
+    sceneCtx.putImageData(srcData, 0, 0);
+    renderPicker();
+    if (!customBlock) {
+      pixels = extractLumaBlock(srcData, blockX, blockY);
+      recomputeFromPixels(false);
+    }
   }
 
   renderPicker();
@@ -602,6 +646,7 @@ export function mountDctPlayground(
 
   return {
     setScene,
+    refreshScene,
     getBlock: () => new Float32Array(pixels),
     getLabel: () => blockLabel,
     setKeepK,

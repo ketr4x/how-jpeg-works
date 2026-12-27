@@ -1,7 +1,7 @@
 /**
- * Genuine JPEG Mathematical Pipeline (BT.601 YCbCr, Chroma Subsampling,
- * 2D Orthonormal 8x8 DCT/IDCT, ISO/IEC 10918-1 Annex K Quantization,
- * Zig-Zag Scan, Run-Length Encoding, and Entropy Size Estimator).
+ * Baseline JPEG pipeline: BT.601 YCbCr, chroma subsampling,
+ * 2D orthonormal 8x8 DCT/IDCT, ISO/IEC 10918-1 Annex K quantization,
+ * zig-zag scan, run-length encoding, and entropy size estimation.
  */
 
 export type SubsamplingMode = '4:4:4' | '4:2:2' | '4:2:0' | '4:1:1';

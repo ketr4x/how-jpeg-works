@@ -13,6 +13,7 @@ import {
 
 export interface HeroCompressorHandle {
   setScene: (id: SceneId) => void;
+  refreshScene: () => void;
   setQuality: (q: number) => void;
 }
 
@@ -211,7 +212,7 @@ export function mountHeroCompressor(
     loupeCtx.imageSmoothingEnabled = false;
     loupeCtx.clearRect(0, 0, loupeCanvas.width, loupeCanvas.height);
 
-    // Draw original left of splitPx, compressed right of splitPx inside the loupe too!
+    // Draw original left of splitPx, compressed right of splitPx inside the loupe
     const localSplit = Math.max(0, Math.min(winSize, splitPx - x0));
     if (localSplit > 0) {
       loupeCtx.drawImage(
@@ -290,7 +291,9 @@ export function mountHeroCompressor(
     mPsnr.textContent = `PSNR ${compressed.psnr.toFixed(1)} dB`;
 
     qPresets.forEach((btn) => {
-      btn.classList.toggle('is-active', Number(btn.dataset.q) === quality);
+      const active = Number(btn.dataset.q) === quality;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
     });
 
     const meta = SCENES.find((s) => s.id === sceneId) ?? SCENES[0];
@@ -317,6 +320,12 @@ export function mountHeroCompressor(
       btn.setAttribute('aria-selected', String(active));
     });
 
+    recompute();
+  }
+
+  function refreshScene(): void {
+    srcData = getSceneImageData(sceneId);
+    srcCtx.putImageData(srcData, 0, 0);
     recompute();
   }
 
@@ -431,5 +440,5 @@ export function mountHeroCompressor(
 
   recompute();
 
-  return { setScene, setQuality };
+  return { setScene, refreshScene, setQuality };
 }

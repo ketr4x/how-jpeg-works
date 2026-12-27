@@ -26,6 +26,7 @@ export function mountBreakJpegLab(container: HTMLElement): BreakJpegHandle {
   let usedRingingTool = false;
   let usedChromaTool = false;
   let usedGradientTool = false;
+  let hasUserDrawn = false;
 
   const discovered = {
     ringing: false,
@@ -42,8 +43,8 @@ export function mountBreakJpegLab(container: HTMLElement): BreakJpegHandle {
         </div>
         <div class="control-row" style="gap:6px;">
           <div class="seg-group" role="group" aria-label="Chroma subsampling" data-role="sub-group">
-            <button type="button" class="seg-btn is-active" data-sub="4:2:0">4:2:0</button>
-            <button type="button" class="seg-btn" data-sub="4:4:4">4:4:4</button>
+            <button type="button" class="seg-btn is-active" data-sub="4:2:0" aria-pressed="true">4:2:0</button>
+            <button type="button" class="seg-btn" data-sub="4:4:4" aria-pressed="false">4:4:4</button>
           </div>
           <button type="button" class="lab-btn" data-role="heatmap-btn" aria-pressed="false">
             ×5 Error Heatmap
@@ -54,11 +55,11 @@ export function mountBreakJpegLab(container: HTMLElement): BreakJpegHandle {
       <div class="bench-body">
         <div class="break-toolbar">
           <div class="tool-palette" role="toolbar" aria-label="Stress-test drawing tools" data-role="tools">
-            <button type="button" class="lab-btn is-active" data-tool="text">Hard Text Stamp</button>
-            <button type="button" class="lab-btn" data-tool="redblue">Red-on-Blue Brush</button>
-            <button type="button" class="lab-btn" data-tool="line">1px Sharp Lines</button>
-            <button type="button" class="lab-btn" data-tool="gradient">Soft Sky Gradient</button>
-            <button type="button" class="lab-btn" data-tool="checker">Checkerboard</button>
+            <button type="button" class="lab-btn is-active" data-tool="text" aria-pressed="true">Hard Text Stamp</button>
+            <button type="button" class="lab-btn" data-tool="redblue" aria-pressed="false">Red-on-Blue Brush</button>
+            <button type="button" class="lab-btn" data-tool="line" aria-pressed="false">1px Sharp Lines</button>
+            <button type="button" class="lab-btn" data-tool="gradient" aria-pressed="false">Soft Sky Gradient</button>
+            <button type="button" class="lab-btn" data-tool="checker" aria-pressed="false">Checkerboard</button>
             <button type="button" class="lab-btn" data-action="clear">Clear</button>
           </div>
 
@@ -133,7 +134,7 @@ export function mountBreakJpegLab(container: HTMLElement): BreakJpegHandle {
 
       <div class="bench-footer">
         <span class="hero-hint" data-role="challenge-progress">Artifacts triggered: 0 / 3. Try each tool above to provoke all three.</span>
-        <span class="bench-subtitle" data-role="size-meta">RAW 144 KB → JPEG ...</span>
+        <span class="bench-subtitle" data-role="size-meta">RAW 147 KB → JPEG ...</span>
       </div>
     </div>
   `;
@@ -178,9 +179,16 @@ export function mountBreakJpegLab(container: HTMLElement): BreakJpegHandle {
   }
 
   function updateChallengeUI(): void {
+    const labels: Record<keyof typeof discovered, string> = {
+      ringing: 'Mosquito Ringing',
+      chroma: 'Chroma Bleed',
+      blocking: '8×8 Blocking',
+    };
     (['ringing', 'chroma', 'blocking'] as const).forEach((key) => {
       const card = container.querySelector<HTMLElement>(`[data-challenge="${key}"]`);
-      card?.classList.toggle('is-done', discovered[key]);
+      if (!card) return;
+      card.classList.toggle('is-done', discovered[key]);
+      card.setAttribute('aria-label', `${labels[key]}: ${discovered[key] ? 'triggered' : 'not yet triggered'}`);
     });
     const count =
       Number(discovered.ringing) + Number(discovered.chroma) + Number(discovered.blocking);
@@ -216,10 +224,10 @@ export function mountBreakJpegLab(container: HTMLElement): BreakJpegHandle {
     sizeMeta.textContent = `RAW ${formatBytes(res.rawBytes)} → JPEG ${formatBytes(res.estimatedBytes)} (${res.percentThrownAway.toFixed(0)}% dropped)`;
 
     // Check discovery triggers
-    if (usedRingingTool && quality <= 40 && res.ringingScore > 1.2) {
+    if (usedRingingTool && quality <= 40 && res.ringingScore > 0.15) {
       discovered.ringing = true;
     }
-    if (usedChromaTool && subsampling === '4:2:0' && res.chromaBleedScore > 0.35) {
+    if (usedChromaTool && subsampling === '4:2:0' && res.chromaBleedScore > 0.2) {
       discovered.chroma = true;
     }
     if (usedGradientTool && quality <= 22 && (res.blockingScore > 0.25 || quality <= 14)) {
@@ -236,6 +244,7 @@ export function mountBreakJpegLab(container: HTMLElement): BreakJpegHandle {
     g.addColorStop(1.0, '#F5D695');
     drawCtx.fillStyle = g;
     drawCtx.fillRect(0, 0, W, H);
+    hasUserDrawn = true;
     usedGradientTool = true;
     recompute();
   }
@@ -250,6 +259,7 @@ export function mountBreakJpegLab(container: HTMLElement): BreakJpegHandle {
     drawCtx.textBaseline = 'middle';
     drawCtx.fillText(word, x, y);
     drawCtx.restore();
+    hasUserDrawn = true;
     usedRingingTool = true;
     recompute();
   }
@@ -264,6 +274,7 @@ export function mountBreakJpegLab(container: HTMLElement): BreakJpegHandle {
         drawCtx.fillRect(x0 + dx, y0 + dy, 2, 2);
       }
     }
+    hasUserDrawn = true;
     usedRingingTool = true;
     recompute();
   }
@@ -293,6 +304,7 @@ export function mountBreakJpegLab(container: HTMLElement): BreakJpegHandle {
         iy0 += sy;
       }
     }
+    hasUserDrawn = true;
     usedRingingTool = true;
   }
 
@@ -324,12 +336,13 @@ export function mountBreakJpegLab(container: HTMLElement): BreakJpegHandle {
     tracePath();
     drawCtx.stroke();
 
-    // Continuous pure vermilion-red core on top!
+    // Continuous pure vermilion-red core on top
     drawCtx.strokeStyle = '#F51B1B';
     drawCtx.lineWidth = 4.5;
     tracePath();
     drawCtx.stroke();
     drawCtx.restore();
+    hasUserDrawn = true;
     usedChromaTool = true;
   }
 
@@ -424,7 +437,11 @@ export function mountBreakJpegLab(container: HTMLElement): BreakJpegHandle {
 
   function selectTool(tool: ToolId): void {
     activeTool = tool;
-    toolBtns.forEach((b) => b.classList.toggle('is-active', b.dataset.tool === tool));
+    toolBtns.forEach((b) => {
+      const active = b.dataset.tool === tool;
+      b.classList.toggle('is-active', active);
+      b.setAttribute('aria-pressed', String(active));
+    });
     toolHint.textContent = TOOL_HINTS[tool];
     // Apply sky gradient immediately when selected
     if (tool === 'gradient') {
@@ -442,6 +459,7 @@ export function mountBreakJpegLab(container: HTMLElement): BreakJpegHandle {
     usedRingingTool = false;
     usedChromaTool = false;
     usedGradientTool = false;
+    hasUserDrawn = false;
     resetCanvas();
     flushRecompute();
   });
@@ -454,7 +472,11 @@ export function mountBreakJpegLab(container: HTMLElement): BreakJpegHandle {
   subBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
       subsampling = btn.dataset.sub as SubsamplingMode;
-      subBtns.forEach((b) => b.classList.toggle('is-active', b === btn));
+      subBtns.forEach((b) => {
+        const active = b === btn;
+        b.classList.toggle('is-active', active);
+        b.setAttribute('aria-pressed', String(active));
+      });
       recompute();
     });
   });
@@ -468,6 +490,15 @@ export function mountBreakJpegLab(container: HTMLElement): BreakJpegHandle {
 
   resetCanvas();
   recompute();
+
+  if (typeof document !== 'undefined' && document.fonts?.ready) {
+    document.fonts.ready.then(() => {
+      if (container.isConnected && !hasUserDrawn) {
+        resetCanvas();
+        recompute();
+      }
+    });
+  }
 
   return {
     applyToolPreset: (tool) => {

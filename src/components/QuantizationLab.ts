@@ -47,9 +47,9 @@ export function mountQuantizationLab(
           <span>Synchronized Quantization Matrix Inspector</span>
         </div>
         <div class="seg-group" role="group" aria-label="Quantization matrix preset" data-role="q-presets">
-          <button type="button" class="seg-btn is-active" data-preset="standard">Standard JPEG</button>
-          <button type="button" class="seg-btn" data-preset="uniform">Uniform (Naive)</button>
-          <button type="button" class="seg-btn" data-preset="highpass">Preserve High Freqs (Broken!)</button>
+          <button type="button" class="seg-btn is-active" data-preset="standard" aria-pressed="true">Standard JPEG</button>
+          <button type="button" class="seg-btn" data-preset="uniform" aria-pressed="false">Uniform (Naive)</button>
+          <button type="button" class="seg-btn" data-preset="highpass" aria-pressed="false">Inverted (High Freqs)</button>
         </div>
       </div>
 
@@ -158,13 +158,27 @@ export function mountQuantizationLab(
 
   function buildGridCells(parent: HTMLElement, store: HTMLElement[]): void {
     for (let i = 0; i < 64; i++) {
+      const r = Math.floor(i / 8);
+      const c = i % 8;
       const cell = document.createElement('div');
       cell.className = 'm-cell';
       cell.dataset.idx = String(i);
-      cell.tabIndex = 0;
+      cell.tabIndex = i === selectedIdx ? 0 : -1;
       cell.addEventListener('pointerenter', () => selectCell(i));
       cell.addEventListener('click', () => selectCell(i));
       cell.addEventListener('focus', () => selectCell(i));
+      cell.addEventListener('keydown', (e) => {
+        let nextIdx: number | null = null;
+        if (e.key === 'ArrowRight') nextIdx = r * 8 + ((c + 1) % 8);
+        else if (e.key === 'ArrowLeft') nextIdx = r * 8 + ((c + 7) % 8);
+        else if (e.key === 'ArrowDown') nextIdx = ((r + 1) % 8) * 8 + c;
+        else if (e.key === 'ArrowUp') nextIdx = ((r + 7) % 8) * 8 + c;
+        if (nextIdx !== null) {
+          e.preventDefault();
+          selectCell(nextIdx);
+          store[nextIdx].focus();
+        }
+      });
       parent.appendChild(cell);
       store.push(cell);
     }
@@ -189,9 +203,13 @@ export function mountQuantizationLab(
     selectedIdx = idx;
     for (let i = 0; i < 64; i++) {
       const active = i === selectedIdx;
+      const tab = active ? 0 : -1;
       dctCells[i].classList.toggle('is-active', active);
+      dctCells[i].tabIndex = tab;
       qCells[i].classList.toggle('is-active', active);
+      qCells[i].tabIndex = tab;
       outCells[i].classList.toggle('is-active', active);
+      outCells[i].tabIndex = tab;
     }
 
     const v = Math.floor(selectedIdx / 8);
@@ -211,7 +229,7 @@ export function mountQuantizationLab(
       </div>
       <div style="font-size:12px; color:var(--ink-muted); margin-top:2px;">
         Reconstruct: ${qOut} × ${qStep} = <strong style="color:var(--ink-primary)">${rec.toFixed(0)}</strong>
-        &nbsp;·&nbsp; Rounding error: <strong style="color:${Math.abs(err) > qStep * 0.4 ? 'var(--accent-vermilion)' : 'var(--ink-primary)'}">${err >= 0 ? '+' : ''}${err.toFixed(1)}</strong>
+        &nbsp;·&nbsp; Rounding error: <strong style="color:${Math.abs(err) > qStep * 0.4 ? 'var(--accent-vermilion)' : 'var(--ink-primary)'}">${err > 0 ? '+' : ''}${err.toFixed(1)}</strong>
         ${qOut === 0 && Math.abs(raw) > 0.5 ? '&nbsp;·&nbsp; <span style="color:var(--accent-vermilion)">Rounded to zero</span>' : ''}
       </div>
     `;
@@ -287,7 +305,9 @@ export function mountQuantizationLab(
     blockSrcEl.textContent = blockLabel;
 
     presetBtns.forEach((b) => {
-      b.classList.toggle('is-active', b.dataset.preset === preset);
+      const active = b.dataset.preset === preset;
+      b.classList.toggle('is-active', active);
+      b.setAttribute('aria-pressed', String(active));
     });
 
     selectCell(selectedIdx);

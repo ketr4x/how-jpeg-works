@@ -42,7 +42,7 @@ export const SCENES: readonly SceneMeta[] = [
     name: 'Swiss Type & Test Chart',
     shortName: 'Type Chart',
     frameCode: 'SPEC-03',
-    description: 'Razor-sharp typography, fine hairlines, checkerboard, and red-on-blue chroma stress strip.',
+    description: 'Sharp typography, fine hairlines, checkerboard, and red-on-blue chroma stress strip.',
     defaultBlockX: 48,
     defaultBlockY: 48,
   },
@@ -277,7 +277,7 @@ function drawLighthouse(ctx: CanvasRenderingContext2D, w: number, h: number): vo
   ctx.fillRect(lampX - 2, topY + 18, 4, 6);
   ctx.fillRect(lampX - 2, topY + 42, 4, 6);
 
-  // 10. Crisp Seabirds in flight (classic ringing test detail!)
+  // 10. Seabirds in flight (high-contrast ringing detail)
   ctx.strokeStyle = '#1B1D2C';
   ctx.lineWidth = 1.3;
   const birds = [
@@ -425,7 +425,7 @@ function drawBotanical(ctx: CanvasRenderingContext2D, w: number, h: number): voi
   drawPoppy(210, 56, 17, 0.4);
   drawPoppy(86, 86, 13, -0.4);
 
-  // Small blue cornflower accent for Cb contrast!
+  // Blue cornflowers for Cb contrast
   const drawBlueBloom = (cx: number, cy: number, r: number) => {
     ctx.save();
     ctx.translate(cx, cy);
@@ -523,7 +523,7 @@ function drawEditorial(ctx: CanvasRenderingContext2D, w: number, h: number): voi
   ctx.font = 'bold 9px "IBM Plex Mono", monospace';
   ctx.fillText('SWISS OPTICAL TEST CHART // 8x8 DCT SPECIMEN', 15, 20);
 
-  // Bold high-contrast display typography (classic ringing test!)
+  // Bold high-contrast display typography (ringing test)
   ctx.fillStyle = '#15171A';
   ctx.font = '700 44px "Space Grotesk", sans-serif';
   ctx.fillText('JPEG', 18, 72);
@@ -550,14 +550,14 @@ function drawEditorial(ctx: CanvasRenderingContext2D, w: number, h: number): voi
   ctx.fillStyle = '#333840';
   ctx.fillText('YCbCr 4:2:0 • COSINE BASIS • QUANT', 18, 113);
 
-  // Red-on-Blue Chroma Subsampling Torture Strip!
+  // Red-on-blue chroma subsampling strip
   ctx.fillStyle = '#1438A6';
   ctx.fillRect(16, 122, 206, 28);
   ctx.fillStyle = '#F21F1F';
   ctx.font = '700 16px "Space Grotesk", sans-serif';
   ctx.fillText('CHROMA BLEED 4:2:0', 24, 141);
 
-  // Smooth Grayscale Ramp (exposes banding & 8x8 blocking!)
+  // Smooth grayscale ramp (exposes banding and 8x8 blocking)
   const ramp = ctx.createLinearGradient(16, 0, 222, 0);
   ramp.addColorStop(0, '#14171C');
   ramp.addColorStop(1, '#F2F0E8');
@@ -722,7 +722,7 @@ function drawPortrait(ctx: CanvasRenderingContext2D, w: number, h: number): void
   ctx.quadraticCurveTo(84, 162, 114, 152);
   ctx.stroke();
 
-  // Delicate backlit hair strands (high-frequency detail test!)
+  // Backlit hair strands (fine high-frequency detail)
   ctx.strokeStyle = 'rgba(255, 224, 156, 0.55)';
   ctx.lineWidth = 0.9;
   for (let i = 0; i < 6; i++) {
@@ -763,6 +763,11 @@ export function getSceneImageData(id: SceneId): ImageData {
   const data = ctx.getImageData(0, 0, SCENE_WIDTH, SCENE_HEIGHT);
   sceneCache.set(id, data);
   return data;
+}
+
+export function invalidateSceneCache(id?: SceneId): void {
+  if (id) sceneCache.delete(id);
+  else sceneCache.clear();
 }
 
 export function getSceneMeta(id: SceneId): SceneMeta {

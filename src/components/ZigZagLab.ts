@@ -55,7 +55,7 @@ export function mountZigZagLab(
               <span data-role="scan-pos">Index 63 · (7, 7)</span>
             </div>
             <div class="zigzag-canvas-wrap">
-              <canvas class="zigzag-canvas" width="640" height="640" data-role="zz-canvas"></canvas>
+              <canvas class="zigzag-canvas" width="640" height="640" role="img" aria-label="8 by 8 zig-zag scan grid" data-role="zz-canvas"></canvas>
             </div>
           </div>
 
@@ -297,7 +297,7 @@ export function mountZigZagLab(
 
       if (tok.kind === 'dc') {
         html.push(
-          `<span class="tok is-dc${isCurrent ? ' is-current' : ''}">DC ${tok.value >= 0 ? '+' : ''}${tok.value}</span>`
+          `<span class="tok is-dc${isCurrent ? ' is-current' : ''}">DC ${tok.value > 0 ? '+' : ''}${tok.value}</span>`
         );
       } else if (tok.kind === 'ac') {
         const runPart =
@@ -320,13 +320,16 @@ export function mountZigZagLab(
 
     // If currently scanning an intermediate run of zeros before next nonzero AC
     if (step <= lastNonZeroZig && rle.zigzagValues[step] === 0) {
-      let pendingZeros = 0;
+      let run = 0;
       for (let z = step; z >= 1 && rle.zigzagValues[z] === 0; z--) {
-        pendingZeros++;
+        run++;
       }
-      html.push(
-        `<span class="tok is-zero is-current">counting ${pendingZeros} zero${pendingZeros > 1 ? 's' : ''}…</span>`
-      );
+      const pendingZeros = run % 16;
+      if (pendingZeros > 0) {
+        html.push(
+          `<span class="tok is-zero is-current">counting ${pendingZeros} zero${pendingZeros > 1 ? 's' : ''}…</span>`
+        );
+      }
     }
 
     tokenRibbon.innerHTML = html.join('');
@@ -455,6 +458,12 @@ export function mountZigZagLab(
   }
 
   render();
+
+  if (typeof document !== 'undefined' && document.fonts?.ready) {
+    document.fonts.ready.then(() => {
+      if (container.isConnected) drawCanvas();
+    });
+  }
 
   return {
     setQuantized,

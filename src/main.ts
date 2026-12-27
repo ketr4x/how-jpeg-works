@@ -7,7 +7,7 @@ import { mountDctPlayground } from './components/DctPlayground';
 import { mountQuantizationLab } from './components/QuantizationLab';
 import { mountZigZagLab } from './components/ZigZagLab';
 import { mountBreakJpegLab } from './components/BreakJpegLab';
-import { type SceneId } from './scenes/procedural';
+import { invalidateSceneCache, type SceneId } from './scenes/procedural';
 
 const app = document.getElementById('app');
 if (!app) {
@@ -157,7 +157,7 @@ app.innerHTML = `
 
       <div class="prose">
         <p>
-          Switch to <strong>“Preserve High Freqs (Broken!)”</strong> and check the small <em>After Q</em> thumbnail.
+          Switch to <strong>“Inverted (High Freqs)”</strong> and check the small <em>After Q</em> thumbnail.
           Even at the same average step size, keeping high-frequency jitter while coarsely rounding the top-left DC and low frequencies immediately wrecks the block’s tone.
           JPEG’s Annex K matrix came out of psychovisual experiments in the late 1980s, tuned around which spatial frequencies people notice first.
         </p>
@@ -188,7 +188,7 @@ app.innerHTML = `
         <p>
           Hit <strong>Play Scan</strong> (or click any cell on the 8×8 grid) to watch the scanner collect the surviving coefficients and end with <span class="inline-code">EOB</span>.
           Finally, JPEG packs those <span class="inline-code">(zero-run, value)</span> pairs with <strong>Huffman coding</strong>, assigning the shortest bit strings to frequent symbols like <span class="inline-code">EOB</span> and small <span class="inline-code">±1</span> weights.
-          Across 1,000 blocks, 192,000 raw bytes shrink to around 10,000.
+          Across 1,000 luminance blocks (plus the subsampled chroma blocks), 192,000 raw bytes shrink to under 10,000.
         </p>
       </div>
     </section>
@@ -268,10 +268,24 @@ zigzagHandle = mountZigZagLab(
 
 mountBreakJpegLab(ch5El);
 
-mountHeroCompressor(heroEl, initialScene, (newScene) => {
+let activeScene: SceneId = initialScene;
+
+const heroHandle = mountHeroCompressor(heroEl, initialScene, (newScene) => {
+  activeScene = newScene;
   ch1Handle.setScene(newScene);
   ch2Handle.setScene(newScene);
 });
+
+if (typeof document !== 'undefined' && document.fonts?.ready) {
+  document.fonts.ready.then(() => {
+    invalidateSceneCache('editorial');
+    if (activeScene === 'editorial') {
+      heroHandle.refreshScene();
+      ch1Handle.setScene('editorial');
+      ch2Handle.refreshScene();
+    }
+  });
+}
 
 // Top reading progress hairline & active chapter pill highlight
 const progressFill = document.getElementById('progress-fill')!;
@@ -285,15 +299,22 @@ function updateScrollUI(): void {
   progressFill.style.width = `${pct.toFixed(2)}%`;
 
   let activeId = 'top';
-  const offset = window.innerHeight * 0.32;
-  for (const sec of sections) {
-    const rect = sec.getBoundingClientRect();
-    if (rect.top <= offset) {
-      activeId = sec.dataset.section || 'top';
+  if (scrollTop + window.innerHeight >= document.documentElement.scrollHeight - 4) {
+    activeId = sections[sections.length - 1]?.dataset.section || 'top';
+  } else {
+    const offset = window.innerHeight * 0.32;
+    for (const sec of sections) {
+      const rect = sec.getBoundingClientRect();
+      if (rect.top <= offset) {
+        activeId = sec.dataset.section || 'top';
+      }
     }
   }
   navPills.forEach((pill) => {
-    pill.classList.toggle('is-active', pill.dataset.nav === activeId);
+    const active = pill.dataset.nav === activeId;
+    pill.classList.toggle('is-active', active);
+    if (active) pill.setAttribute('aria-current', 'location');
+    else pill.removeAttribute('aria-current');
   });
 }
 
